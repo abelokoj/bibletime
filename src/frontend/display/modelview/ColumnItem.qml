@@ -16,6 +16,7 @@ import QtQuick 2.2
 Item {
     id: columnView
 
+    visible: columnView.column < listView.columns
     property alias length: columnText.length
     property color textColor: BtQmlInterface.foregroundColor
     property color textBackgroundColor: BtQmlInterface.backgroundColor
@@ -96,11 +97,13 @@ Item {
         font: columnView.font
         readOnly: true
         text: {
+            if (!columnView.visible)
+                return "";
             var isHtml = displayView.textIsHtml(displayText);
             textFormat = isHtml;
             return displayText;
         }
-        visible: listView.columns > 0
+        visible: columnView.visible
         width: columnView.width
         wrapMode: Text.WordWrap
         onLinkHovered: function(link) { columnView.hovered(link) }

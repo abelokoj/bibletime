@@ -14,8 +14,16 @@
 
 #include <QProgressDialog>
 
+#include <atomic>
+#include <memory>
+#include <QList>
+#include <QString>
+
 
 class CSwordModuleInfo;
+class QCloseEvent;
+class QPushButton;
+class QThread;
 
 /**
   This dialog is used to index a list of modules and to show progress for that.
@@ -28,6 +36,8 @@ class BtModuleIndexDialog: public QProgressDialog {
 
 public: // methods:
 
+    ~BtModuleIndexDialog() noexcept final override;
+
     /**
       Creates and shows the indexing progress dialog and starts the actual
       indexing. It shows the dialog with progress information. In case indexing
@@ -38,6 +48,14 @@ public: // methods:
       \returns whether the indexing was finished successfully.
     */
     static bool indexAllModules(QList<CSwordModuleInfo *> const & modules);
+
+public Q_SLOTS:
+
+    void reject() final override;
+
+protected: // methods:
+
+    void closeEvent(QCloseEvent * event) final override;
 
 private: // methods:
 
@@ -54,8 +72,15 @@ private: // methods:
     */
     bool indexAllModulesPrivate(QList<CSwordModuleInfo *> const & modules);
 
+    void requestCancel();
+
 private: // fields:
 
-    int m_currentModuleIndex;
+    QPushButton * m_cancelButton = nullptr;
+    std::unique_ptr<QThread> m_workerThread;
+    std::atomic<bool> m_cancelRequested{false};
+    bool m_finished = false;
+    bool m_succeeded = false;
+    QString m_errorMessage;
 
 };

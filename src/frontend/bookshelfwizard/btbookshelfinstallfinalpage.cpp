@@ -13,6 +13,7 @@
 #include "btbookshelfinstallfinalpage.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QProgressBar>
@@ -21,8 +22,10 @@
 #include <QSpacerItem>
 #include <QStringLiteral>
 #include <Qt>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWizardPage>
+#include <utility>
 #include "../../backend/btinstallthread.h"
 #include "../../backend/drivers/btmoduleset.h"
 #include "../../backend/drivers/cswordmoduleinfo.h"
@@ -113,6 +116,7 @@ int BtBookshelfInstallFinalPage::nextId() const { return -1; }
 void BtBookshelfInstallFinalPage::initializePage() {
     destroyThread();
     retranslateUi();
+    m_msgLabel->setStyleSheet(QString());
 
     // Install works:
     auto & btWiz = btWizard();
@@ -120,7 +124,34 @@ void BtBookshelfInstallFinalPage::initializePage() {
     m_modules = btWiz.selectedWorks().values();
     BT_ASSERT(!m_modules.empty());
 
-    m_thread = new BtInstallThread(m_modules, btWiz.installPath(), this);
+    QList<BtInstallThread::InstallJob> jobs;
+    jobs.reserve(m_modules.size());
+    auto const & backend = CSwordBackend::instance();
+    for (auto const * const module : m_modules) {
+        BtInstallThread::InstallJob job;
+        job.moduleName = module->name();
+        job.installSourceName =
+                module->property("installSourceName").toString();
+        if (auto const * const existing =
+                backend.findModuleByName(job.moduleName))
+        {
+            QString prefixPath =
+                    existing->config(CSwordModuleInfo::AbsoluteDataPath) + '/';
+            QString dataPath = existing->config(CSwordModuleInfo::DataPath);
+            if (dataPath.left(2) == QStringLiteral("./"))
+                dataPath = dataPath.mid(2);
+            if (!dataPath.isEmpty() && prefixPath.contains(dataPath)) {
+                prefixPath.remove(prefixPath.indexOf(dataPath),
+                                  dataPath.length());
+                job.existingPrefixPath = QDir::cleanPath(prefixPath);
+            } else {
+                job.existingPrefixPath = backend.prefixPath();
+            }
+        }
+        jobs.append(std::move(job));
+    }
+
+    m_thread = new BtInstallThread(std::move(jobs), btWiz.installPath(), this);
     BT_CONNECT(m_thread, &BtInstallThread::preparingInstall,
                this,     &BtBookshelfInstallFinalPage::slotInstallStarted,
                Qt::QueuedConnection);
@@ -150,7 +181,8 @@ bool BtBookshelfInstallFinalPage::isComplete() const
 
 void BtBookshelfInstallFinalPage::slotStopInstall() {
     m_stopButton->setDisabled(true);
-    m_thread->stopInstall();
+    if (m_thread)
+        m_thread->stopInstall();
     m_installFailed = true;
 }
 

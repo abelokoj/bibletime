@@ -69,12 +69,14 @@ struct TrySetTimeoutMillis<T,
 
 using namespace sword;
 
-BtInstallMgr::BtInstallMgr(QObject * parent)
+BtInstallMgr::BtInstallMgr(QObject * parent,
+                           std::atomic<bool> const * const stopRequested)
         : QObject(parent)
         , InstallMgr(BtInstallBackend::configPath().toLatin1(), this)
         , m_totalBytes(1)
         , m_completedBytes(0)
         , m_firstCallOfPreStatus(true)
+        , m_stopRequested(stopRequested)
 {
     setFTPPassive(true);
     TrySetTimeoutMillis<BtInstallMgr>::setTimeoutMillis(*this, 0);
@@ -92,6 +94,11 @@ bool BtInstallMgr::isUserDisclaimerConfirmed() const {
 }
 
 void BtInstallMgr::statusUpdate(double dltotal, double dlnow) {
+    if (m_stopRequested && m_stopRequested->load(std::memory_order_acquire)) {
+        terminate();
+        return;
+    }
+
     /**
       \warning Note that these *might be* rough measures due to the double data
                type being used by Sword to store the number of bytes. Special
@@ -118,6 +125,10 @@ void BtInstallMgr::preStatus(long totalBytes,
                              const char * message)
 {
     Q_UNUSED(message)
+    if (m_stopRequested && m_stopRequested->load(std::memory_order_acquire)) {
+        terminate();
+        return;
+    }
     BT_ASSERT(completedBytes <= totalBytes);
     if (m_firstCallOfPreStatus) {
         m_firstCallOfPreStatus = false;

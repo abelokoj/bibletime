@@ -124,8 +124,13 @@ bool BtQuickWidget::event(QEvent* e) {
 }
 
 void BtQuickWidget::mouseDoubleClickEvent(QMouseEvent *event) {
-    event->accept();
-    return;
+    if (event->button() == Qt::LeftButton) {
+        auto const position = event->position().toPoint();
+        callQml("leftMouseDoubleClick", position.x(), position.y());
+        event->accept();
+        return;
+    }
+    QQuickWidget::mouseDoubleClickEvent(event);
 }
 
 void BtQuickWidget::mousePressEvent(QMouseEvent *event) {

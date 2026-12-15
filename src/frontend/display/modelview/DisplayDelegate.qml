@@ -16,45 +16,39 @@ import QtQuick 2.2
 Item {
     id: delegate
     property int spacing: 1.5 * BtQmlInterface.pixelsPerMM
-    property int textWidth: (listView.width / listView.columns)
+    property int textWidth: listView.columns > 0 ? (listView.width / listView.columns) : listView.width
     property int vertSpace: 1 * BtQmlInterface.pixelsPerMM
     property bool updating: false
+    property int _columnsRevision: 0
     required property int index
-    required property string text0
-    required property string text1
-    required property string text2
-    required property string text3
-    required property string text4
-    required property string text5
-    required property string text6
-    required property string text7
-    required property string text8
-    required property string text9
-    required property string title0
-    required property string title1
-    required property string title2
-    required property string title3
-    required property string title4
-    required property string title5
-    required property string title6
-    required property string title7
-    required property string title8
-    required property string title9
+    required property var model
+
+    signal columnItemAdded(int column, Item item)
 
     function positionAt(x, y, column) {
         var columnViewItem = getColumnItem(column);
+        if (!columnViewItem)
+            return -1;
         return columnViewItem.positionAt(x - columnViewItem.x, y - columnViewItem.y);
     }
 
     function linkAt(x, y) {
-        var textItem;
-        var i;
-        for (i = listView.columns; i >= 0; --i) {
-            textItem = getColumnItem(i);
-            if (x > textItem.x)
-                break;
+        for (var i = columnRepeater.count - 1; i >= 0; --i) {
+            var textItem = getColumnItem(i);
+            if (textItem && x >= textItem.x)
+                return textItem.linkAt(x - textItem.x, y - textItem.y);
         }
-        return textItem.linkAt(x - textItem.x, y - textItem.y);
+        var firstItem = getColumnItem(0);
+        if (!firstItem)
+            return "";
+        return firstItem.linkAt(x - firstItem.x, y - firstItem.y);
+    }
+
+    function selectWordAt(x, y, column) {
+        var columnViewItem = getColumnItem(column);
+        if (!columnViewItem)
+            return null;
+        return columnViewItem.selectWordAt(x - columnViewItem.x, y - columnViewItem.y);
     }
 
     function dragStart(index, active) {
@@ -63,176 +57,80 @@ Item {
         }
     }
 
-    function selectSingle(column,posFirst1, posLast1) {
+    function selectSingle(column, posFirst1, posLast1) {
         var item = getColumnItem(column);
-        item.select(posFirst1, posLast1);
+        if (item)
+            item.select(posFirst1, posLast1);
     }
 
     function selectFirst(column, posFirst1) {
         var item = getColumnItem(column);
-        item.select(posFirst1, item.length);
+        if (item)
+            item.select(posFirst1, item.length);
     }
 
     function selectLast(column, posLast1) {
         var item = getColumnItem(column);
-        item.select(0, posLast1);
+        if (item)
+            item.select(0, posLast1);
     }
 
     function selectAll(column) {
         var item = getColumnItem(column);
-        item.selectAll();
+        if (item)
+            item.selectAll();
     }
 
     function deselect(column) {
         var item = getColumnItem(column);
-        item.deselect();
+        if (item)
+            item.deselect();
     }
 
     function getDelegateHeight() {
+        var _ = _columnsRevision;
         var h = 30;
-        var i;
-        for (i = 0; i < listView.columns; ++i) {
-            h = Math.max(getColumnItem(i).minHeight(), h);
+        var count = columnRepeater.count;
+        for (var i = 0; i < count; ++i) {
+            var item = columnRepeater.itemAt(i);
+            if (item)
+                h = Math.max(item.minHeight(), h);
         }
         return h + vertSpace;
     }
 
     function getColumnItem(column) {
-        return [columnView0, columnView1, columnView2, columnView3,
-                columnView4, columnView5, columnView6, columnView7,
-                columnView8, columnView9][column];
+        if (column < 0 || column >= columnRepeater.count)
+            return null;
+        return columnRepeater.itemAt(column);
     }
 
     width: listView.width
     height: getDelegateHeight()
 
-    ColumnItem {
-        id: columnView0
-        property int column: 0
-        property string displayText: text0
-        property string displayTitle: title0
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: delegate.left
-        font: BtQmlInterface.font0
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
+    Repeater {
+        id: columnRepeater
+        model: Math.min(listView.columns, 10)
 
-    ColumnItem {
-        id: columnView1
-        property int column: 1
-        property string displayText: text1
-        property string displayTitle: title1
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView0.right
-        font: BtQmlInterface.font1
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView2
-        property int column: 2
-        property string displayText: text2
-        property string displayTitle: title2
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView1.right
-        font: BtQmlInterface.font2
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView3
-        property int column: 3
-        property string displayText: text3
-        property string displayTitle: title3
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView2.right
-        font: BtQmlInterface.font3
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView4
-        property int column: 4
-        property string displayText: text4
-        property string displayTitle: title4
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView3.right
-        font: BtQmlInterface.font4
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView5
-        property int column: 5
-        property string displayText: text5
-        property string displayTitle: title5
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView4.right
-        font: BtQmlInterface.font5
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView6
-        property int column: 6
-        property string displayText: text6
-        property string displayTitle: title6
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView5.right
-        font: BtQmlInterface.font6
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView7
-        property int column: 7
-        property string displayText: text7
-        property string displayTitle: title7
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView6.right
-        font: BtQmlInterface.font7
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView8
-        property int column: 8
-        property string displayText: text8
-        property string displayTitle: title8
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView7.right
-        font: BtQmlInterface.font8
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
-    }
-
-    ColumnItem {
-        id: columnView9
-        property int column: 9
-        property string displayText: text9
-        property string displayTitle: title9
-        anchors.top: delegate.top
-        anchors.bottom: delegate.bottom
-        anchors.left: columnView8.right
-        font: BtQmlInterface.font9
-        width: delegate.textWidth
-        onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
+        delegate: ColumnItem {
+            required property int index
+            rowIndex: delegate.index
+            column: index
+            displayText: delegate.model ? (delegate.model["text" + column] ?? "") : ""
+            displayTitle: delegate.model ? (delegate.model["title" + column] ?? "") : ""
+            font: BtQmlInterface["font" + column]
+            x: column * delegate.textWidth
+            width: delegate.textWidth
+            anchors.top: delegate.top
+            anchors.bottom: delegate.bottom
+            onHovered: function(link) { BtQmlInterface.setHoveredLink(link) }
+        }
+        onItemAdded: function(columnIndex, item) {
+            ++delegate._columnsRevision;
+            delegate.columnItemAdded(columnIndex, item);
+        }
+        onItemRemoved: function(columnIndex, item) {
+            ++delegate._columnsRevision;
+        }
     }
 }

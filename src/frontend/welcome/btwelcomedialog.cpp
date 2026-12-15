@@ -15,8 +15,11 @@
 #include <QDialogButtonBox>
 #include <QFlags>
 #include <QFont>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
+#include <QSize>
 #include <QVBoxLayout>
 #include "../../util/btconnect.h"
 #include "../../util/bticons.h"
@@ -29,7 +32,6 @@ BtWelcomeDialog::BtWelcomeDialog(QWidget *parent, Qt::WindowFlags wflags)
     setWindowModality(Qt::ApplicationModal);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setWindowIcon(CResMgr::mainMenu::help::tipOfTheDay::icon());
-    resize(560, 300);
 
     QVBoxLayout * mainLayout = new QVBoxLayout(this);
 
@@ -61,6 +63,19 @@ BtWelcomeDialog::BtWelcomeDialog(QWidget *parent, Qt::WindowFlags wflags)
                this, &BtWelcomeDialog::reject);
     BT_CONNECT(m_buttonBox, &QDialogButtonBox::accepted,
                this, &BtWelcomeDialog::accept);
+
+    QSize targetSize = QSize(560, 300).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BtWelcomeDialog::retranslateUi() {

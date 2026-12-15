@@ -16,7 +16,10 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFont>
+#include <QGuiApplication>
 #include <QPalette>
+#include <QScreen>
+#include <QSize>
 #include <QTextBrowser>
 #include <QVBoxLayout>
 #include "../../util/btconnect.h"
@@ -30,8 +33,6 @@ namespace Search {
 BtSearchSyntaxHelpDialog::BtSearchSyntaxHelpDialog(QWidget *parent, Qt::WindowFlags wflags)
     : QDialog(parent, wflags)
 {
-    resize(550, 340);
-
     QVBoxLayout *l = new QVBoxLayout;
 
     m_textBrowser = new QTextBrowser(this);
@@ -57,6 +58,19 @@ BtSearchSyntaxHelpDialog::BtSearchSyntaxHelpDialog(QWidget *parent, Qt::WindowFl
     setLayout(l);
 
     retranslateUi();
+
+    QSize targetSize = QSize(550, 340).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BtSearchSyntaxHelpDialog::retranslateUi() {

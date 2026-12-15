@@ -75,7 +75,7 @@ Rectangle {
     function leftMouseMove(x, y) {
         // Do nothing unless mouse moved some distance from pressed location
         if (!mousePressedAndMoving) {
-            const dragDistance = 8;
+            const dragDistance = BtQmlInterface.startDragDistance;
             if ((Math.abs(mousePressedX - x) < dragDistance)
                 && (Math.abs(mousePressedY - y) < dragDistance))
                 return;
@@ -300,9 +300,18 @@ Rectangle {
     height: 10
     color: BtQmlInterface.backgroundColor
 
+    FontMetrics {
+        id: defaultFontMetrics
+        font: BtQmlInterface.font0
+    }
+
     ListView {
         id: listView
 
+        readonly property int minRowHeight: {
+            const scaled = Math.round(defaultFontMetrics.height * 1.5);
+            return scaled > 30 ? scaled : 30;
+        }
         property color textColor: BtQmlInterface.foregroundColor
         property color textBackgroundColor: BtQmlInterface.backgroundColor
         property int columns: BtQmlInterface.numModules
@@ -331,7 +340,7 @@ Rectangle {
         }
 
         function updateReferenceText() {
-            var index = indexAt(contentX,contentY+30);
+            var index = indexAt(contentX, contentY + minRowHeight);
             if (index < 0)
                 return;
             BtQmlInterface.changeReference(index);

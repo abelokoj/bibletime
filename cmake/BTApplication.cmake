@@ -58,7 +58,18 @@ FILE(GLOB_RECURSE bibletime_QML_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.qml"
 )
 IF(MSVC)
-    ADD_EXECUTABLE("bibletime" WIN32 ${bibletime_SOURCES} "cmake/BTWinIcon.rc")
+    ADD_EXECUTABLE("bibletime" WIN32 ${bibletime_SOURCES}
+        "cmake/BTWinIcon.rc"
+        "cmake/bibletime.manifest"
+    )
+ELSEIF(WIN32)
+    SET_SOURCE_FILES_PROPERTIES("cmake/BTWinManifest.rc" PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/bibletime.manifest"
+    )
+    ADD_EXECUTABLE("bibletime" WIN32 ${bibletime_SOURCES}
+        "cmake/BTWinIcon.rc"
+        "cmake/BTWinManifest.rc"
+    )
 ELSE()
     ADD_EXECUTABLE("bibletime" ${bibletime_SOURCES})
 ENDIF()

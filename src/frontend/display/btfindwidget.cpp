@@ -12,13 +12,15 @@
 
 #include "btfindwidget.h"
 
-#include <QIcon>
 #include <QCheckBox>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLineEdit>
 #include <QSize>
 #include <QSizePolicy>
 #include <QSpacerItem>
+#include <QStyle>
 #include <Qt>
 #include <QTimerEvent>
 #include <QToolButton>
@@ -40,7 +42,6 @@ BtFindWidget::BtFindWidget(QWidget * parent)
             [this, widgetLayout](QIcon const & icon) {
                 QToolButton * const button = new QToolButton(this);
                 button->setIcon(icon);
-                button->setIconSize(QSize(16, 16));
                 button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
                 button->setAutoRaise(true);
                 widgetLayout->addWidget(button);
@@ -48,8 +49,8 @@ BtFindWidget::BtFindWidget(QWidget * parent)
             };
 
     // Close button:
-    auto * const closeButton = newButton(CResMgr::findWidget::icon_close());
-    BT_CONNECT(closeButton, &QToolButton::released, this, &BtFindWidget::hide);
+    m_closeButton = newButton(CResMgr::findWidget::icon_close());
+    BT_CONNECT(m_closeButton, &QToolButton::released, this, &BtFindWidget::hide);
 
     // Text editor:
     m_textEditor = new QLineEdit(this);
@@ -84,6 +85,7 @@ BtFindWidget::BtFindWidget(QWidget * parent)
                                           QSizePolicy::Minimum));
     setFocusProxy(m_textEditor);
 
+    updateIconSizes();
     retranslateUi();
 
     BT_ASSERT(m_lastHighlightState.text == m_textEditor->text());
@@ -95,6 +97,15 @@ void BtFindWidget::showAndSelect() {
     setVisible(true);
     m_textEditor->selectAll();
     m_textEditor->setFocus(Qt::ShortcutFocusReason);
+}
+
+void BtFindWidget::changeEvent(QEvent * const event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange
+        || event->type() == QEvent::FontChange)
+    {
+        updateIconSizes();
+    }
 }
 
 void BtFindWidget::timerEvent(QTimerEvent * const event) {
@@ -129,4 +140,16 @@ void BtFindWidget::retranslateUi() {
     m_previousButton->setText(tr("Previous"));
     m_nextButton->setText(tr("Next"));
     m_caseCheckBox->setText(tr("Match case"));
+}
+
+void BtFindWidget::updateIconSizes() {
+    auto const iconExtent =
+            style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
+    QSize const iconSize(iconExtent, iconExtent);
+    if (m_closeButton)
+        m_closeButton->setIconSize(iconSize);
+    if (m_previousButton)
+        m_previousButton->setIconSize(iconSize);
+    if (m_nextButton)
+        m_nextButton->setIconSize(iconSize);
 }

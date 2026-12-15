@@ -18,9 +18,12 @@
 #include <QDialogButtonBox>
 #include <QFlags>
 #include <QFont>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QPushButton>
+#include <QScreen>
+#include <QSize>
 #include <QSizePolicy>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -78,7 +81,6 @@ BtTipDialog::BtTipDialog(QWidget *parent, Qt::WindowFlags wflags)
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setWindowTitle(tr("Tip Of The Day"));
     setWindowIcon(CResMgr::mainMenu::help::tipOfTheDay::icon());
-    resize(450, 240);
 
     QVBoxLayout *mainLayout = new QVBoxLayout;
 
@@ -129,6 +131,19 @@ BtTipDialog::BtTipDialog(QWidget *parent, Qt::WindowFlags wflags)
 
     m_tipNumber = btConfig().value<int>(LastTipNumberKey, 0);
     retranslateUi();
+
+    QSize targetSize = QSize(450, 240).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BtTipDialog::retranslateUi() {

@@ -36,7 +36,6 @@ BtTextFiltersTab::BtTextFiltersTab(CSwordSettingsPage *parent)
 
     m_explanationLabel = new QLabel(this);
     m_explanationLabel->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
-    m_explanationLabel->setMaximumHeight(50);
     layout->addWidget(m_explanationLabel);
 
     {

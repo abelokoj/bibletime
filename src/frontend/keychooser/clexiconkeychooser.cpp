@@ -17,6 +17,7 @@
 #include <map>
 #include <QBoxLayout>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLayout>
 #include <QStringList>
@@ -51,7 +52,8 @@ CLexiconKeyChooser::CLexiconKeyChooser(const BtConstModuleList & modules,
 
     //don't allow a too high width, try to keep as narrow as possible
     //to aid users with smaller screen resolutions
-    m_widget->comboBox().setMaximumWidth(200);
+    m_widget->comboBox().setMaximumWidth(
+            std::max(200, fontMetrics().averageCharWidth() * 28));
 
     m_widget->setToolTips(
         tr("Entries of the current work"),

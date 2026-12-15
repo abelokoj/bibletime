@@ -20,9 +20,11 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMdiSubWindow>
+#include <QScreen>
 #include <QSplashScreen>
 #include <QSplitter>
 #include <type_traits>
@@ -92,7 +94,18 @@ BibleTime::BibleTime(BibleTimeApp & app, QWidget *parent, Qt::WindowFlags flags)
                                      std::extent_v<decltype(splashes)> - 1u);
         QPixmap pm;
         if (pm.load(DU::getPicsDir().filePath(splashes[splashNumber]))) {
-            splash = new QSplashScreen(pm);
+            if (auto * const primaryScreen = QGuiApplication::primaryScreen()) {
+                auto const dpr = primaryScreen->devicePixelRatio();
+                if (dpr > 1.0) {
+                    pm = pm.scaled(pm.size() * dpr,
+                                   Qt::KeepAspectRatio,
+                                   Qt::SmoothTransformation);
+                    pm.setDevicePixelRatio(dpr);
+                }
+                splash = new QSplashScreen(primaryScreen, pm);
+            } else {
+                splash = new QSplashScreen(pm);
+            }
             splash->showMessage(
                         splashHtml.arg(tr("Initializing the SWORD engine...")),
                         splashTextAlignment);

@@ -20,6 +20,7 @@
 #include <QString>
 
 
+class QEvent;
 class QMouseEvent;
 class QWidget;
 
@@ -39,6 +40,7 @@ public Q_SLOTS:
 
 protected: // methods:
 
+    void changeEvent(QEvent * event) override;
     void mouseReleaseEvent(QMouseEvent * event) override;
 
 Q_SIGNALS:

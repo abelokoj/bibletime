@@ -91,7 +91,7 @@ Item {
     }
 
     function getDelegateHeight() {
-        var h = 30;
+        var h = listView.minRowHeight;
         var i;
         for (i = 0; i < listView.columns; ++i) {
             h = Math.max(getColumnItem(i).minHeight(), h);

@@ -49,6 +49,9 @@ class CDisplayTemplateMgr {
             CSwordModuleInfo::TextDirection textDirection =
                     CSwordModuleInfo::LeftToRight;
 
+            /** Font scaling factor for display window zoom. */
+            double fontScale = 1.0;
+
         };
 
     public: // methods:

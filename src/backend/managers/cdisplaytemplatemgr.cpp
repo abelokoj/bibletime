@@ -158,6 +158,7 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
                      .arg(header, content);
     }
 
+    double const fontScale = settings.fontScale > 0.0 ? settings.fontScale : 1.0;
     QString langCSS;
     {
         const QFont & f = btConfig().getDefaultFont();
@@ -165,7 +166,7 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
                     QStringLiteral("#content{font-family:%1;font-size:%2pt;"
                                    "font-weight:%3;font-style:%4}")
                     .arg(f.family(),
-                         QString::number(f.pointSizeF(), 'f'),
+                         QString::number(f.pointSizeF() * fontScale, 'f'),
                          f.bold()
                          ? QStringLiteral("bold")
                          : QStringLiteral("normal"),
@@ -219,7 +220,7 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
                                            "font-style:%5;text-decoration:%6}")
                             .arg(lang->abbrev(),
                                  f.family(),
-                                 QString::number(f.pointSizeF(), 'f'),
+                                 QString::number(f.pointSizeF() * fontScale, 'f'),
                                  QString::number(fontWeight),
                                  fontStyleString,
                                  textDecorationString));

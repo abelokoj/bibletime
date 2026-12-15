@@ -281,6 +281,7 @@ CDisplayRendering::finishText(QString const & text, KeyTree const & tree) const
 
     CDisplayTemplateMgr::Settings settings;
     settings.modules = modules;
+    settings.fontScale = m_fontScale;
     if (modules.count() == 1)
         if (auto const lang = modules.first()->language())
             if (auto const & abbrev = lang->abbrev(); !abbrev.isEmpty())

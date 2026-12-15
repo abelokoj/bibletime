@@ -12,6 +12,7 @@
 
 #include "cdisplaywindow.h"
 
+#include <cmath>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDebug>
@@ -85,6 +86,19 @@ CDisplayWindow::ActionCollection::ActionCollection(QObject * const parent)
     actn = new QAction(QIcon(), tr("Page up"), this);
     actn->setShortcut(QKeySequence(Qt::Key_PageUp));
     addAction(QStringLiteral("pageUp"), actn);
+
+    actn = new QAction(QIcon(), tr("Zoom in"), this);
+    actn->setShortcuts({QKeySequence::ZoomIn,
+                        QKeySequence(Qt::CTRL | Qt::Key_Equal)});
+    addAction(QStringLiteral("zoomIn"), actn);
+
+    actn = new QAction(QIcon(), tr("Zoom out"), this);
+    actn->setShortcut(QKeySequence::ZoomOut);
+    addAction(QStringLiteral("zoomOut"), actn);
+
+    actn = new QAction(QIcon(), tr("Reset zoom"), this);
+    actn->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
+    addAction(QStringLiteral("zoomReset"), actn);
 
     actn = new QAction(CResMgr::displaywindows::general::search::icon(),
                        tr("Search with works of this window"),
@@ -281,6 +295,31 @@ CDisplayWindow::CDisplayWindow(BtModuleList const & modules,
     initAddAction(QStringLiteral("pageUp"),
                   m_displayWidget,
                   &BtModelViewReadDisplay::pageUp);
+    m_actions.zoom.zoomIn =
+            &initAddAction(QStringLiteral("zoomIn"),
+                           m_displayWidget,
+                           &BtModelViewReadDisplay::zoomIn);
+    m_actions.zoom.zoomOut =
+            &initAddAction(QStringLiteral("zoomOut"),
+                           m_displayWidget,
+                           &BtModelViewReadDisplay::zoomOut);
+    m_actions.zoom.zoomReset =
+            &initAddAction(QStringLiteral("zoomReset"),
+                           m_displayWidget,
+                           &BtModelViewReadDisplay::resetZoom);
+    auto const updateZoomActions = [this] {
+        double const z = m_displayWidget->zoomFactor();
+        m_actions.zoom.zoomIn->setEnabled(
+                    z < BtQmlInterface::maxZoomFactor - 1e-6);
+        m_actions.zoom.zoomOut->setEnabled(
+                    z > BtQmlInterface::minZoomFactor + 1e-6);
+        m_actions.zoom.zoomReset->setEnabled(std::abs(z - 1.0) >= 1e-6);
+    };
+    updateZoomActions();
+    BT_CONNECT(m_displayWidget->qmlInterface(),
+               &BtQmlInterface::zoomFactorChanged,
+               this,
+               updateZoomActions);
     auto & copySelectedTextAction =
             initAddAction(QStringLiteral("copySelectedText"),
                           m_displayWidget,
@@ -472,6 +511,10 @@ void CDisplayWindow::storeProfileSettings(BtConfigCore & conf) const {
 
     // Default for "not a write window":
     conf.setValue(QStringLiteral("writeWindowType"), int(0));
+
+    // Save zoom factor:
+    conf.setValue<double>(QStringLiteral("zoomFactor"),
+                          m_displayWidget->zoomFactor());
 }
 
 void CDisplayWindow::applyProfileSettings(BtConfigCore const & conf) {
@@ -494,6 +537,9 @@ void CDisplayWindow::applyProfileSettings(BtConfigCore const & conf) {
         w->setWindowFlags(w->windowFlags() | Qt::WindowStaysOnBottomHint);
     if (conf.value<bool>(QStringLiteral("maximized")))
         w->showMaximized();
+
+    m_displayWidget->setZoomFactor(
+                conf.value<double>(QStringLiteral("zoomFactor"), 1.0));
 
     setUpdatesEnabled(true);
 }
@@ -584,6 +630,12 @@ QMenu * CDisplayWindow::newDisplayWidgetPopupMenu() {
     m_actions.printMenu->addAction(m_actions.print.reference);
     m_actions.printMenu->addAction(m_actions.print.entry);
     popupMenu->addMenu(m_actions.printMenu);
+
+    m_actions.zoomMenu = new QMenu(tr("Zoom"), popupMenu);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomIn);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomOut);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomReset);
+    popupMenu->addMenu(m_actions.zoomMenu);
 
     #ifdef BUILD_TEXT_TO_SPEECH
     popupMenu->addAction((m_actions.speakSelectedText));

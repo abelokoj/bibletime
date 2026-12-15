@@ -12,7 +12,9 @@
 
 #include "osistohtml.h"
 
+#include <QDir>
 #include <QString>
+#include <QUrl>
 #include <string_view>
 #include "../config/btconfig.h"
 #include "../drivers/cswordmoduleinfo.h"
@@ -604,6 +606,54 @@ bool Filters::OsisToHtml::handleToken(sword::SWBuf &buf, const char *token, swor
             }
             else { //all hi replacements are html spans
                 buf.append("</span></span>");
+            }
+        }
+        else if (tagName == "figure"sv) {
+            if (!tag.isEndTag()) {
+                if (char const * const src = tag.getAttribute("src");
+                    src && src[0] != '\0')
+                {
+                    QString path = QString::fromUtf8(src);
+                    QString urlString;
+                    if (path.startsWith(QStringLiteral("http://"),
+                                        Qt::CaseInsensitive)
+                        || path.startsWith(QStringLiteral("https://"),
+                                           Qt::CaseInsensitive))
+                    {
+                        urlString = path;
+                    } else if (path.startsWith(QStringLiteral("file:"),
+                                               Qt::CaseInsensitive))
+                    {
+                        QUrl const parsed(path);
+                        urlString =
+                                parsed.isLocalFile()
+                                ? QUrl::fromLocalFile(parsed.toLocalFile())
+                                      .toString(QUrl::FullyEncoded)
+                                : path;
+                    } else {
+                        while (path.startsWith('/'))
+                            path.remove(0, 1);
+                        if (myUserData->module) {
+                            if (char const * const absoluteDataPath =
+                                        myUserData->module->getConfigEntry(
+                                            "AbsoluteDataPath"))
+                            {
+                                QString const basePath =
+                                        myUserData->module->isUnicode()
+                                        ? QString::fromUtf8(absoluteDataPath)
+                                        : QString::fromLatin1(absoluteDataPath);
+                                path = QDir::cleanPath(
+                                        QStringLiteral("%1/%2")
+                                        .arg(basePath, path));
+                            }
+                        }
+                        urlString = QUrl::fromLocalFile(path)
+                                        .toString(QUrl::FullyEncoded);
+                    }
+                    buf.append("<img src=\"")
+                       .append(urlString.toUtf8().constData())
+                       .append("\" />");
+                }
             }
         }
         else { //all tokens handled by OSISHTMLHref will run through the filter now

@@ -15,6 +15,8 @@
 #include <optional>
 #include <QAbstractListModel>
 #include <QColor>
+#include <QHash>
+#include <QSize>
 #include <QStringList>
 #include "../btglobal.h"
 #include "../drivers/btmodulelist.h"
@@ -162,6 +164,12 @@ public:
     void setOptions(DisplayOptions const & displayOptions,
                     FilterOptions const & filterOptions);
 
+    /** Set the font and image scaling factor for display window zoom. */
+    void setFontScale(double fontScale);
+
+    /** Set the available column width (in pixels) for fitting inline images. */
+    void setColumnWidth(int width);
+
     /** Specifies one or more module names for use by the model */
     void setModules(const QStringList& modules);
 
@@ -182,6 +190,7 @@ private:
     QString bookData(const QModelIndex & index, int role = Qt::DisplayRole) const;
     QString verseData(const QModelIndex & index, int role = Qt::DisplayRole) const;
     QString lexiconData(const QModelIndex & index, int role = Qt::DisplayRole) const;
+    void emitTextDataChanged();
 
     BtConstModuleList m_moduleInfoList;
     QStringList m_modules;
@@ -189,6 +198,10 @@ private:
 
     int m_firstEntry;
     int m_maxEntries;
+    double m_fontScale = 1.0;
+    int m_columnWidth = 0;
+    mutable bool m_hasImages = false;
+    mutable QHash<QString, QSize> m_imageSizeCache;
     Rendering::CDisplayRendering m_displayRendering;
     std::optional<FindState> m_findState;
 };

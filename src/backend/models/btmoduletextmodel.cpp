@@ -13,9 +13,13 @@
 #include <QTextEdit>
 #include "btmoduletextmodel.h"
 
+#include <algorithm>
+#include <cmath>
+#include <QImageReader>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
 #include <QStringView>
+#include <QUrl>
 #include "../../util/btassert.h"
 #include "../drivers/cswordmoduleinfo.h"
 #include "../drivers/cswordbiblemoduleinfo.h"
@@ -83,6 +87,86 @@ void fixDoubleBR(QStringList & parts) {
         if (parts.at(index).contains(rx) && parts.at(index-2).contains(rx))
             parts[index] = "";
     }
+}
+
+void rewriteImg(QStringList & parts,
+                int const i,
+                QString const & part,
+                double const fontScale,
+                int const columnWidth,
+                QHash<QString, QSize> & imageSizeCache,
+                bool & hasImages)
+{
+    static QRegularExpression const srcRx(
+        QStringLiteral(R"regex(\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'))regex"),
+        QRegularExpression::CaseInsensitiveOption);
+    auto const match = srcRx.match(part);
+    if (!match.hasMatch())
+        return;
+
+    QString const src =
+            match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
+    QString localPath;
+    if (QUrl const url(src); url.isLocalFile()) {
+        localPath = url.toLocalFile();
+    } else if (src.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+        localPath = src.mid(5);
+    } else {
+        return;
+    }
+
+    QSize intrinsicSize;
+    if (auto const it = imageSizeCache.constFind(localPath);
+        it != imageSizeCache.constEnd())
+    {
+        intrinsicSize = *it;
+    } else {
+        intrinsicSize = QImageReader(localPath).size();
+        imageSizeCache.insert(localPath, intrinsicSize);
+    }
+
+    if (!intrinsicSize.isValid()
+        || intrinsicSize.width() <= 0
+        || intrinsicSize.height() <= 0)
+        return;
+
+    hasImages = true;
+
+    constexpr int imageHorizontalPadding = 16;
+    double baseWidth = static_cast<double>(intrinsicSize.width());
+    if (columnWidth > imageHorizontalPadding) {
+        auto const maxFitWidth =
+                static_cast<double>(columnWidth - imageHorizontalPadding);
+        if (baseWidth > maxFitWidth)
+            baseWidth = maxFitWidth;
+    }
+
+    double const scale = fontScale > 0.0 ? fontScale : 1.0;
+    double const aspectRatio =
+            static_cast<double>(intrinsicSize.height())
+            / static_cast<double>(intrinsicSize.width());
+    int const scaledWidth =
+            std::max(1, static_cast<int>(std::lround(baseWidth * scale)));
+    int const scaledHeight =
+            std::max(1, static_cast<int>(std::lround(scaledWidth * aspectRatio)));
+
+    static QRegularExpression const dimRx(
+        QStringLiteral(
+            R"regex(\s*\b(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+))regex"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString updatedTag = part;
+    updatedTag.remove(dimRx);
+
+    QString const sizeAttrs =
+            QStringLiteral(" width=\"%1\" height=\"%2\"")
+            .arg(scaledWidth)
+            .arg(scaledHeight);
+    if (updatedTag.endsWith(QStringLiteral("/>"))) {
+        updatedTag.insert(updatedTag.size() - 2, sizeAttrs);
+    } else if (updatedTag.endsWith('>')) {
+        updatedTag.insert(updatedTag.size() - 1, sizeAttrs);
+    }
+    parts[i] = std::move(updatedTag);
 }
 
 // Typical input:  <span class="footnote" note="ESV2011/Luke 11:37/1">
@@ -237,7 +321,12 @@ int rewriteClass(QStringList & parts, int i, QString const & part) {
     return 0;
 }
 
-QString processText(const QString &text) {
+QString processText(QString const & text,
+                    double const fontScale,
+                    int const columnWidth,
+                    QHash<QString, QSize> & imageSizeCache,
+                    bool & hasImages)
+{
     if (text.isEmpty())
         return text;
     QString localText = text;
@@ -264,6 +353,21 @@ QString processText(const QString &text) {
                        || part.contains(QStringLiteral(R"HTML(morph=")HTML")))
             {
                 i += rewriteLemmaOrMorphAsLink(parts, i, part);
+            } else if (part.size() > 4
+                       && part.startsWith(QStringLiteral("<img"),
+                                          Qt::CaseInsensitive)
+                       && (part.at(4).isSpace()
+                           || part.at(4) == '/'
+                           || part.at(4) == '>'))
+            {
+                rewriteImg(parts,
+                           i,
+                           part,
+                           fontScale,
+                           columnWidth,
+                           imageSizeCache,
+                           hasImages);
+                ++i;
             } else {
                 ++i;
             }
@@ -284,6 +388,8 @@ BtModuleTextModel::BtModuleTextModel(QObject *parent)
 {}
 
 void BtModuleTextModel::reloadModules() {
+    m_imageSizeCache.clear();
+    m_hasImages = false;
     m_moduleInfoList.clear();
     for (auto const & moduleName : m_modules)
         m_moduleInfoList.append(
@@ -333,7 +439,11 @@ QVariant BtModuleTextModel::data(const QModelIndex & index, int role) const {
     else
         text = QStringLiteral("invalid");
 
-    text = processText(text);
+    text = processText(text,
+                       m_fontScale,
+                       m_columnWidth,
+                       m_imageSizeCache,
+                       m_hasImages);
 
     if ( ! m_highlightWords.isEmpty()) {
         auto t = CSwordModuleSearch::highlightSearchedText(text,
@@ -685,6 +795,41 @@ void BtModuleTextModel::setOptions(DisplayOptions const & displayOptions,
     m_displayRendering.setDisplayOptions(displayOptions);
     m_displayRendering.setFilterOptions(filterOptions);
     endResetModel();
+}
+
+void BtModuleTextModel::emitTextDataChanged() {
+    if (m_maxEntries <= 0)
+        return;
+    static QList<int> const textRoles{
+        ModuleEntry::TextRole,
+        ModuleEntry::Text0Role,
+        ModuleEntry::Text1Role,
+        ModuleEntry::Text2Role,
+        ModuleEntry::Text3Role,
+        ModuleEntry::Text4Role,
+        ModuleEntry::Text5Role,
+        ModuleEntry::Text6Role,
+        ModuleEntry::Text7Role,
+        ModuleEntry::Text8Role,
+        ModuleEntry::Text9Role
+    };
+    Q_EMIT dataChanged(index(0, 0), index(m_maxEntries - 1, 0), textRoles);
+}
+
+void BtModuleTextModel::setFontScale(double const fontScale) {
+    if (std::abs(m_fontScale - fontScale) < 1e-6)
+        return;
+    m_fontScale = fontScale;
+    m_displayRendering.setFontScale(fontScale);
+    emitTextDataChanged();
+}
+
+void BtModuleTextModel::setColumnWidth(int const width) {
+    if (width <= 0 || m_columnWidth == width)
+        return;
+    m_columnWidth = width;
+    if (m_hasImages)
+        emitTextDataChanged();
 }
 
 bool BtModuleTextModel::setData(

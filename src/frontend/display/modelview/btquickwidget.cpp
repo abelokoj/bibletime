@@ -21,6 +21,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QResizeEvent>
 #include <Qt>
 #include <QWheelEvent>
 #include "../../../backend/drivers/cswordmoduleinfo.h"
@@ -61,6 +62,11 @@ BtQuickWidget::BtQuickWidget(QWidget * const parent)
                 int const clampedDist = std::min(dist, 10);
                 m_scrollTimer.setInterval(500 / (clampedDist * clampedDist));
             });
+
+    m_resizeTimer.setInterval(50);
+    m_resizeTimer.setSingleShot(true);
+    connect(&m_resizeTimer, &QTimer::timeout, this,
+            [this]{ m_qmlInterface->setDisplayWidth(width()); });
 }
 
 void BtQuickWidget::dragEnterEvent(QDragEnterEvent * const e) {
@@ -175,7 +181,36 @@ void BtQuickWidget::mouseReleaseEvent(QMouseEvent *event) {
     return QQuickWidget::mouseReleaseEvent(event);
 }
 
+void BtQuickWidget::resizeEvent(QResizeEvent * const event) {
+    QQuickWidget::resizeEvent(event);
+    if (event->oldSize().width() <= 0) {
+        m_qmlInterface->setDisplayWidth(event->size().width());
+    } else {
+        m_resizeTimer.start();
+    }
+}
+
 void BtQuickWidget::wheelEvent(QWheelEvent * event) {
     BibleTime::instance()->autoScrollStop();
+    if (event->modifiers() & Qt::ControlModifier) {
+        int delta = event->angleDelta().y();
+        if (delta == 0)
+            delta = event->pixelDelta().y();
+        if (delta != 0) {
+            constexpr int stepDelta = 120;
+            m_wheelZoomRemainder += delta;
+            while (m_wheelZoomRemainder >= stepDelta) {
+                m_qmlInterface->zoomIn();
+                m_wheelZoomRemainder -= stepDelta;
+            }
+            while (m_wheelZoomRemainder <= -stepDelta) {
+                m_qmlInterface->zoomOut();
+                m_wheelZoomRemainder += stepDelta;
+            }
+        }
+        event->accept();
+        return;
+    }
+    m_wheelZoomRemainder = 0;
     QQuickWidget::wheelEvent(event);
 }

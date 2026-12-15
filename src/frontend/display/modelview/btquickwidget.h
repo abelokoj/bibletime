@@ -51,6 +51,7 @@ protected:
        virtual void mouseMoveEvent(QMouseEvent *event) override;
        virtual void mouseReleaseEvent(QMouseEvent *event) override;
        virtual void mouseDoubleClickEvent(QMouseEvent *event) override;
+       virtual void resizeEvent(QResizeEvent * event) override;
        virtual void wheelEvent(QWheelEvent * event) override;
 
 private: // methods:
@@ -67,6 +68,8 @@ private:
     BtQmlInterface * const m_qmlInterface;
 
     QTimer m_scrollTimer;
+    QTimer m_resizeTimer;
+    int m_wheelZoomRemainder = 0;
 
 Q_SIGNALS:
     void referenceDropped(const QString& reference);

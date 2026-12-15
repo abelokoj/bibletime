@@ -377,6 +377,18 @@ void BtModelViewReadDisplay::pageDown() { m_quickWidget->pageDown(); }
 
 void BtModelViewReadDisplay::pageUp() { m_quickWidget->pageUp(); }
 
+double BtModelViewReadDisplay::zoomFactor() const noexcept
+{ return m_qmlInterface->zoomFactor(); }
+
+void BtModelViewReadDisplay::setZoomFactor(double const factor)
+{ m_qmlInterface->setZoomFactor(factor); }
+
+void BtModelViewReadDisplay::zoomIn() { m_qmlInterface->zoomIn(); }
+
+void BtModelViewReadDisplay::zoomOut() { m_qmlInterface->zoomOut(); }
+
+void BtModelViewReadDisplay::resetZoom() { m_qmlInterface->resetZoom(); }
+
 void BtModelViewReadDisplay::highlightText(const QString& text, bool caseSensitive) {
     m_qmlInterface->setHighlightWords(text, caseSensitive);
 }

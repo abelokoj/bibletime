@@ -12,6 +12,7 @@
 
 #include "btbiblekeywidget.h"
 
+#include <algorithm>
 #include <QApplication>
 #include <QDebug>
 #include <QEvent>
@@ -283,9 +284,12 @@ void BtBibleKeyWidget::resetDropDownButtons() {
 void BtBibleKeyWidget::updateText() {
     QString text(m_key->key());
     m_textbox->setText(text);
-    QFontMetrics fm(m_textbox->font());
-    int nw(m_textbox->minimumSizeHint().width() + fm.horizontalAdvance(text));
-    if (nw > m_textbox->minimumWidth()) {
+    QFontMetrics const fm(m_textbox->font());
+    int const contentWidth =
+            std::max(fm.horizontalAdvance(text),
+                     fm.horizontalAdvance(QStringLiteral("1 Corinthians 13:13")));
+    int const nw = m_textbox->minimumSizeHint().width() + contentWidth;
+    if (nw != m_textbox->minimumWidth()) {
         m_textbox->setMinimumWidth(nw);
         m_textbox->updateGeometry();
     }

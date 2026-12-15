@@ -12,12 +12,13 @@
 
 #include "btdropdownchooserbutton.h"
 
+#include <algorithm>
+#include <QEvent>
+#include <QFontMetrics>
 #include <QWheelEvent>
 #include "btversekeymenu.h"
 #include "btbiblekeywidget.h"
 
-
-const unsigned int ARROW_HEIGHT = 15;
 
 BtDropdownChooserButton::BtDropdownChooserButton(
         void (BtBibleKeyWidget::*populateMenu)(QMenu &),
@@ -30,7 +31,7 @@ BtDropdownChooserButton::BtDropdownChooserButton(
 
     setAutoRaise(false);
     setArrowType(Qt::NoArrow);
-    setFixedHeight(ARROW_HEIGHT);
+    updateButtonHeight();
     setFocusPolicy(Qt::NoFocus);
     setPopupMode(QToolButton::InstantPopup);
     setStyleSheet(
@@ -50,6 +51,17 @@ void BtDropdownChooserButton::mousePressEvent(QMouseEvent* e) {
     (m_parent.*m_populateMenu)(*menu());
 
     QToolButton::mousePressEvent(e);
+}
+
+void BtDropdownChooserButton::changeEvent(QEvent * event) {
+    QToolButton::changeEvent(event);
+    if (event->type() == QEvent::FontChange
+        || event->type() == QEvent::StyleChange)
+        updateButtonHeight();
+}
+
+void BtDropdownChooserButton::updateButtonHeight() {
+    setFixedHeight(std::max(15, fontMetrics().height()));
 }
 
 void BtDropdownChooserButton::wheelEvent(QWheelEvent * e) {

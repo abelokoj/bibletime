@@ -12,6 +12,9 @@
 
 #include "cscrollerwidgetset.h"
 
+#include <algorithm>
+#include <QEvent>
+#include <QFontMetrics>
 #include <QPoint>
 #include <QString>
 #include <Qt>
@@ -20,11 +23,6 @@
 #include <QWheelEvent>
 #include "../../util/btconnect.h"
 #include "cscrollbutton.h"
-
-
-#define WIDTH (static_cast<unsigned int>(16))
-#define ARROW_HEIGHT (static_cast<unsigned int>(12))
-#define MOVER_HEIGHT (static_cast<unsigned int>(6))
 
 
 CScrollerWidgetSet::CScrollerWidgetSet(QWidget * parent)
@@ -37,25 +35,21 @@ CScrollerWidgetSet::CScrollerWidgetSet(QWidget * parent)
 
     m_buttonUp = new QToolButton(this);
     m_buttonUp->setArrowType(Qt::UpArrow);
-
-    m_buttonUp->setFixedSize(WIDTH, ARROW_HEIGHT);
     m_buttonUp->setFocusPolicy(Qt::NoFocus);
     m_buttonUp->setAutoRaise(true);
 
     m_scrollButton = new CScrollButton(this);
-    m_scrollButton->setFixedSize(WIDTH, MOVER_HEIGHT);
     m_scrollButton->setFocusPolicy(Qt::NoFocus);
 
     m_buttonDown = new QToolButton(this);
     m_buttonDown->setArrowType(Qt::DownArrow);
-    m_buttonDown->setFixedSize(WIDTH, ARROW_HEIGHT);
     m_buttonDown->setFocusPolicy(Qt::NoFocus);
     m_buttonDown->setAutoRaise(true);
 
     m_layout->addWidget(m_buttonUp, 0);
     m_layout->addWidget(m_scrollButton, 0);
     m_layout->addWidget(m_buttonDown, 0);
-    setMinimumWidth(WIDTH); // Kludge to add some spacing but seems to work.
+    updateControlSizes();
 
     BT_CONNECT(m_scrollButton, &CScrollButton::lock,
                this, &CScrollerWidgetSet::scroller_pressed);
@@ -78,6 +72,23 @@ void CScrollerWidgetSet::setToolTips(const QString & nextEntryTip,
     m_buttonUp->setToolTip(previousEntryTip);
 }
 
+
+void CScrollerWidgetSet::changeEvent(QEvent * e) {
+    QWidget::changeEvent(e);
+    if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange)
+        updateControlSizes();
+}
+
+void CScrollerWidgetSet::updateControlSizes() {
+    int const unit = std::max(16, fontMetrics().height());
+    int const arrowHeight = std::max(12, (unit * 3) / 4);
+    int const moverHeight = std::max(6, (unit * 3) / 8);
+
+    m_buttonUp->setFixedSize(unit, arrowHeight);
+    m_scrollButton->setFixedSize(unit, moverHeight);
+    m_buttonDown->setFixedSize(unit, arrowHeight);
+    setMinimumWidth(unit);
+}
 
 void CScrollerWidgetSet::wheelEvent(QWheelEvent * e) {
     int const delta = e->angleDelta().y();

@@ -31,7 +31,12 @@ class BtDropdownChooserButton : public QToolButton {
 
     protected: // methods:
 
+        void changeEvent(QEvent * event) override;
         void wheelEvent(QWheelEvent* event) override;
+
+    private: // methods:
+
+        void updateButtonHeight();
 
     Q_SIGNALS:
 

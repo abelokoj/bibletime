@@ -40,6 +40,11 @@ public: // methods:
     void setDisplayTemplateName(QString displayTemplateName) noexcept
     { m_displayTemplateName = std::move(displayTemplateName); }
 
+    double fontScale() const noexcept { return m_fontScale; }
+
+    void setFontScale(double const fontScale) noexcept
+    { m_fontScale = fontScale; }
+
     QString renderDisplayEntry(
             BtConstModuleList const & modules,
             QString const & key,
@@ -59,6 +64,7 @@ protected: // methods:
 private: // Fields:
 
     QString m_displayTemplateName;
+    double m_fontScale = 1.0;
 
 }; /* class CDisplayRendering */
 

@@ -151,6 +151,12 @@ public: // methods:
 
     void pageUp();
 
+    double zoomFactor() const noexcept;
+    void setZoomFactor(double factor);
+    void zoomIn();
+    void zoomOut();
+    void resetZoom();
+
     void scrollToKey(CSwordKey * key);
 
     void scroll(int pixels);

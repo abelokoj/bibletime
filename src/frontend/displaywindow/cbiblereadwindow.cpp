@@ -184,6 +184,10 @@ void CBibleReadWindow::initActions() {
                            this,
                            &CBibleReadWindow::printAll);
 
+    m_actions.zoom.zoomIn = &ac->action(QStringLiteral("zoomIn"));
+    m_actions.zoom.zoomOut = &ac->action(QStringLiteral("zoomOut"));
+    m_actions.zoom.zoomReset = &ac->action(QStringLiteral("zoomReset"));
+
     #ifdef BUILD_TEXT_TO_SPEECH
     m_actions.speakSelectedText = &ac->action("speakSelectedText");
     #endif
@@ -233,6 +237,12 @@ QMenu * CBibleReadWindow::newDisplayWidgetPopupMenu() {
     m_actions.printMenu->addAction(m_actions.print.reference);
     m_actions.printMenu->addAction(m_actions.print.chapter);
     popupMenu->addMenu(m_actions.printMenu);
+
+    m_actions.zoomMenu = new QMenu(tr("Zoom"), popupMenu);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomIn);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomOut);
+    m_actions.zoomMenu->addAction(m_actions.zoom.zoomReset);
+    popupMenu->addMenu(m_actions.zoomMenu);
 
     #ifdef BUILD_TEXT_TO_SPEECH
     popupMenu->addAction(m_actions.speakSelectedText);

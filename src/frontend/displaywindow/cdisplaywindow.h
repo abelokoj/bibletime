@@ -278,6 +278,12 @@ protected: // fields:
             QAction * reference;
             QAction * entry;
         } print;
+        QMenu * zoomMenu;
+        struct {
+            QAction * zoomIn;
+            QAction * zoomOut;
+            QAction * zoomReset;
+        } zoom;
         #ifdef BUILD_TEXT_TO_SPEECH
         QAction * speakSelectedText;
         #endif

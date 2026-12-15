@@ -58,8 +58,13 @@ class BtQmlInterface : public QObject {
     Q_PROPERTY(int          numModules              READ getNumModules NOTIFY numModulesChanged)
     Q_PROPERTY(double       pixelsPerMM             READ getPixelsPerMM NOTIFY pixelsPerMMChanged)
     Q_PROPERTY(QVariant     textModel               READ getTextModel NOTIFY textModelChanged)
+    Q_PROPERTY(double       zoomFactor              READ zoomFactor NOTIFY zoomFactorChanged)
 
 public: /* Types: */
+
+    static constexpr double minZoomFactor = 0.5;
+    static constexpr double maxZoomFactor = 3.0;
+    static constexpr double zoomStep = 0.1;
 
     struct Selection {
         int column;
@@ -149,6 +154,13 @@ public:
     void setModules(const QStringList &modules);
     void settingsChanged();
 
+    double zoomFactor() const noexcept { return m_zoomFactor; }
+    void setZoomFactor(double factor);
+    void zoomIn();
+    void zoomOut();
+    void resetZoom();
+    void setDisplayWidth(int width);
+
 Q_SIGNALS:
     void backgroundColorChanged();
     void backgroundHighlightColorChanged();
@@ -168,6 +180,7 @@ Q_SIGNALS:
     void dragOccuring(const QString& moduleName, const QString& keyName);
     void activeLinkChanged(QString newActiveLink);
     void selectionChanged(std::optional<Selection> newSelection);
+    void zoomFactorChanged();
 
 protected: // Methods:
 
@@ -177,6 +190,7 @@ private:
     QFont font(int column) const;
     void getFontsFromSettings();
     QString getReferenceFromUrl(const QString& url);
+    void updateColumnWidth();
 
 public: // Fields:
 
@@ -198,4 +212,6 @@ private: // Fields:
     QString m_activeLink;
     std::optional<FindState> m_findState;
     std::optional<Selection> m_selection;
+    double m_zoomFactor = 1.0;
+    int m_displayWidth = 0;
 };

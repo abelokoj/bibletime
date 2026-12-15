@@ -12,6 +12,8 @@
 
 #include "btqmlinterface.h"
 
+#include <algorithm>
+#include <cmath>
 #include <QApplication>
 #include <QClipboard>
 #include <QScreen>
@@ -269,21 +271,54 @@ void BtQmlInterface::getFontsFromSettings() {
     decltype(m_fonts) newFonts;
     newFonts.reserve(m_moduleNames.size());
     for (auto const & moduleName : m_moduleNames) {
+        QFont f = btConfig().getDefaultFont();
         if (auto const * const m =
                     CSwordBackend::instance().findModuleByName(moduleName))
         {
             if (auto const lang = m->language()) {
                 BtConfig::FontSettingsPair fontPair = btConfig().getFontForLanguage(*lang);
-                if (fontPair.first) {
-                    newFonts.append(fontPair.second);
-                    continue;
-                }
+                if (fontPair.first)
+                    f = fontPair.second;
             }
         }
-        newFonts.append(btConfig().getDefaultFont());
+        if (f.pointSizeF() > 0.0)
+            f.setPointSizeF(f.pointSizeF() * m_zoomFactor);
+        newFonts.append(f);
     }
     m_fonts = std::move(newFonts);
     Q_EMIT fontChanged();
+}
+
+void BtQmlInterface::setZoomFactor(double factor) {
+    factor = std::clamp(factor, minZoomFactor, maxZoomFactor);
+    if (std::abs(m_zoomFactor - factor) < 1e-6)
+        return;
+    m_zoomFactor = factor;
+    getFontsFromSettings();
+    m_moduleTextModel->setFontScale(m_zoomFactor);
+    Q_EMIT zoomFactorChanged();
+}
+
+void BtQmlInterface::zoomIn()
+{ setZoomFactor(std::round((m_zoomFactor + zoomStep) * 10.0) / 10.0); }
+
+void BtQmlInterface::zoomOut()
+{ setZoomFactor(std::round((m_zoomFactor - zoomStep) * 10.0) / 10.0); }
+
+void BtQmlInterface::resetZoom() { setZoomFactor(1.0); }
+
+void BtQmlInterface::setDisplayWidth(int const width) {
+    if (width <= 0 || m_displayWidth == width)
+        return;
+    m_displayWidth = width;
+    updateColumnWidth();
+}
+
+void BtQmlInterface::updateColumnWidth() {
+    if (m_displayWidth <= 0)
+        return;
+    int const columns = std::max(1, static_cast<int>(m_moduleNames.count()));
+    m_moduleTextModel->setColumnWidth(m_displayWidth / columns);
 }
 
 void BtQmlInterface::setBibleKey(const QString& link) {
@@ -308,6 +343,7 @@ void BtQmlInterface::scrollToSwordKey(CSwordKey * key) {
 void BtQmlInterface::setModules(const QStringList &modules) {
     m_moduleNames = modules;
     m_moduleTextModel->setModules(modules);
+    updateColumnWidth();
     getFontsFromSettings();
     Q_EMIT numModulesChanged();
 }
@@ -342,7 +378,10 @@ CSwordKey* BtQmlInterface::getMouseClickedKey() const {
 QFont BtQmlInterface::font(int column) const {
     if (column >= 0 && column < m_fonts.count())
         return m_fonts.at(column);
-    return QApplication::font();
+    QFont f = QApplication::font();
+    if (f.pointSizeF() > 0.0)
+        f.setPointSizeF(f.pointSizeF() * m_zoomFactor);
+    return f;
 }
 
 QFont BtQmlInterface::getFont0() const { return font(0); }

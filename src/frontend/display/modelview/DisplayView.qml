@@ -289,6 +289,15 @@ Rectangle {
         BtQmlInterface.positionItemOnScreen.connect(handlePositionItemOnScreen);
     }
 
+    Connections {
+        target: BtQmlInterface
+        function onCurrentModelIndexChanged() {
+            const index = BtQmlInterface.currentModelIndex;
+            if (index >= 0)
+                listView.positionViewAtIndex(index, ListView.Beginning);
+        }
+    }
+
     width: 10
     height: 10
     color: BtQmlInterface.backgroundColor
@@ -344,7 +353,8 @@ Rectangle {
         highlightFollowsCurrentItem: true
         currentIndex: BtQmlInterface.currentModelIndex
         onCurrentIndexChanged: {
-            positionViewAtIndex(currentIndex,ListView.Beginning)
+            if (currentIndex >= 0)
+                positionViewAtIndex(currentIndex, ListView.Beginning);
         }
         onMovementEnded: {
             updateReferenceText();

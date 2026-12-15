@@ -518,8 +518,12 @@ int BtModuleTextModel::keyToIndex(CSwordKey const & key) const {
 }
 
 int BtModuleTextModel::verseKeyToIndex(const CSwordVerseKey& key) const {
-    int index = key.index() - m_firstEntry;
-    return index;
+    auto const index = key.index() - m_firstEntry;
+    if (index < 0)
+        return 0;
+    if (m_maxEntries > 0 && index >= m_maxEntries)
+        return m_maxEntries - 1;
+    return static_cast<int>(index);
 }
 
 CSwordVerseKey BtModuleTextModel::indexToVerseKey(int index) const

@@ -12,6 +12,7 @@
 
 #include "btqmlinterface.h"
 
+#include <algorithm>
 #include <QApplication>
 #include <QClipboard>
 #include <QScreen>
@@ -298,7 +299,9 @@ void BtQmlInterface::scrollToSwordKey(CSwordKey * key) {
 
     /* Convert from sword index to ListView index */
     m_backgroundHighlightColorIndex =
-        m_backgroundHighlightColorIndex - m_moduleTextModel->firstEntryIndex();
+        std::max(0,
+                 m_backgroundHighlightColorIndex
+                 - m_moduleTextModel->firstEntryIndex());
 
     Q_EMIT backgroundHighlightColorIndexChanged();
     m_swordKey = key;

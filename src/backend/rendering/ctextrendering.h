@@ -70,7 +70,8 @@ class CTextRendering {
 
                 KeyTreeItem(const QString &key,
                             const BtConstModuleList &modules,
-                            const Settings &settings);
+                            const Settings &settings,
+                            const CSwordModuleInfo *baseModule = nullptr);
 
                 KeyTreeItem(const QString &startKey,
                             const QString &stopKey,
@@ -91,6 +92,14 @@ class CTextRendering {
                 BtConstModuleList const & modules() const
                 { return m_moduleList; }
 
+                CSwordModuleInfo const * baseModule() const {
+                    return m_baseModule
+                           ? m_baseModule
+                           : (!m_moduleList.isEmpty()
+                              ? m_moduleList.first()
+                              : nullptr);
+                }
+
                 QString const & key() const { return m_key; }
 
                 Settings const & settings() const { return m_settings; }
@@ -106,6 +115,7 @@ class CTextRendering {
 
                 Settings m_settings;
                 BtConstModuleList m_moduleList;
+                CSwordModuleInfo const * m_baseModule = nullptr;
                 QString m_key;
                 mutable CSwordKey const * m_mappedKey = nullptr;
                 mutable KeyTree m_childList;

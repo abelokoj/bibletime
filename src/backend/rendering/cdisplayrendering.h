@@ -45,7 +45,8 @@ public: // methods:
             QString const & key,
             CTextRendering::KeyTreeItem::Settings::KeyRenderingFace
                     keyRendering =
-                        CTextRendering::KeyTreeItem::Settings::CompleteShort)
+                        CTextRendering::KeyTreeItem::Settings::CompleteShort,
+            CSwordModuleInfo const * baseModule = nullptr)
             const;
 
 protected: // methods:

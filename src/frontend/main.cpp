@@ -12,6 +12,7 @@
 
 #include <iostream>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QQmlEngine>
@@ -160,6 +161,9 @@ int main(int argc, char* argv[]) {
     }
 
     registerMetaTypes();
+
+    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
+            Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
     BibleTimeApp app(argc, argv); //for QApplication
 

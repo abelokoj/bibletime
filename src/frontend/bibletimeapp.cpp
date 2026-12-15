@@ -246,8 +246,8 @@ void BibleTimeApp::initLightDarkPalette() {
     } else {
         p.setColor(QPalette::WindowText,QColor(0x23, 0x26, 0x29));
         p.setColor(QPalette::Button,QColor(0xf7, 0xf7, 0xf7));
-        p.setColor(QPalette::Light,QColor(0x0, 0x0, 0x0));
-        p.setColor(QPalette::Midlight,QColor(0x0, 0x0, 0x0));
+        p.setColor(QPalette::Light,QColor(0xff, 0xff, 0xff));
+        p.setColor(QPalette::Midlight,QColor(0xe3, 0xe5, 0xe7));
         p.setColor(QPalette::Dark,QColor(0x7b, 0x7b, 0x7b));
         p.setColor(QPalette::Mid,QColor(0xa5, 0xa5, 0xa5));
         p.setColor(QPalette::Text,QColor(0x23, 0x26, 0x29));

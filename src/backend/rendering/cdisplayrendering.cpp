@@ -13,6 +13,7 @@
 #include "cdisplayrendering.h"
 
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QString>
 #include <QtGlobal>
 #include "../../util/btassert.h"
@@ -73,9 +74,18 @@ QString CDisplayRendering::renderDisplayEntry(
     if (module->type() == CSwordModuleInfo::Bible
         || module->type() == CSwordModuleInfo::Commentary)
     {
+        auto & swModule = module->swordModule();
+        auto * const moduleKey =
+                static_cast<sword::VerseKey *>(swModule.getKey());
+        bool const oldIntros = moduleKey->isIntros();
+        auto const restoreIntros =
+                qScopeGuard([&swModule, oldIntros]() {
+                    static_cast<sword::VerseKey *>(swModule.getKey())
+                            ->setIntros(oldIntros);
+                });
+
         // HACK: enable headings for VerseKeys
-        static_cast<sword::VerseKey *>(module->swordModule().getKey())
-                ->setIntros(true);
+        moduleKey->setIntros(true);
 
         CSwordVerseKey k1(module);
         k1.setIntros(true);

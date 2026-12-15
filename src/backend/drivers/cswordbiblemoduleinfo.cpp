@@ -14,6 +14,7 @@
 
 #include <memory>
 #include <QFile>
+#include <QScopeGuard>
 #include "../../util/btassert.h"
 #include "../managers/cswordbackend.h"
 #include "../keys/cswordversekey.h"
@@ -42,20 +43,27 @@ void CSwordBibleModuleInfo::initBounds() const {
     const bool oldStatus = m.isSkipConsecutiveLinks();
     m.setSkipConsecutiveLinks(true);
 
-    sword::VerseKey const * const key =
-        static_cast<sword::VerseKey *>(m.getKey());
+    auto * const key = static_cast<sword::VerseKey *>(m.getKey());
+    bool const oldIntros = key->isIntros();
+    auto const restoreState =
+            qScopeGuard([&m, oldStatus, oldIntros]() {
+                static_cast<sword::VerseKey *>(m.getKey())
+                        ->setIntros(oldIntros);
+                m.setSkipConsecutiveLinks(oldStatus);
+            });
+    key->setIntros(false);
+
     m_lowerBound.setVersification(key->getVersificationSystem());
     m_upperBound.setVersification(key->getVersificationSystem());
 
     m.setPosition(sword::TOP); // position to first entry
     m_hasOT = (key->getTestament() == 1);
-    m_lowerBound.setKey(key->getText());
+    m_lowerBound.setIndex(key->getIndex());
 
     m.setPosition(sword::BOTTOM);
     m_hasNT = (key->getTestament() == 2);
-    m_upperBound.setKey(key->getText());
+    m_upperBound.setIndex(key->getIndex());
 
-    m.setSkipConsecutiveLinks(oldStatus);
     m_boundsInitialized = true;
 }
 
@@ -78,7 +86,7 @@ QStringList const & CSwordBibleModuleInfo::books() const {
             initBounds();
 
         CSwordVerseKey key(this);
-        key.setKey(m_lowerBound.key());
+        key.setIndex(m_lowerBound.index());
         do {
             m_bookList->append(key.bookName());
         } while (key.next(CSwordVerseKey::JumpType::UseBook) &&
@@ -150,5 +158,8 @@ unsigned int CSwordBibleModuleInfo::bookNumber(const QString &book) const {
 CSwordKey * CSwordBibleModuleInfo::createKey() const {
     auto * const key = swordModule().getKey();
     BT_ASSERT(dynamic_cast<sword::VerseKey *>(key));
-    return new CSwordVerseKey(static_cast<sword::VerseKey *>(key), this);
+    auto * const result =
+            new CSwordVerseKey(static_cast<sword::VerseKey *>(key), this);
+    result->setIntros(false);
+    return result;
 }

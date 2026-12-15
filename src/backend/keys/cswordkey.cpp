@@ -14,6 +14,7 @@
 
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
+#include <QScopeGuard>
 #include <QString>
 #include "../../util/btassert.h"
 #include "../drivers/cswordmoduleinfo.h"
@@ -41,6 +42,22 @@
 #endif
 
 
+namespace {
+
+auto makeRestoreIntrosGuard(sword::SWModule & m) {
+    auto * const vk = dynamic_cast<sword::VerseKey *>(m.getKey());
+    bool const hasVk = (vk != nullptr);
+    bool const oldIntros = hasVk ? vk->isIntros() : false;
+    return qScopeGuard([&m, hasVk, oldIntros]() {
+        if (hasVk)
+            if (auto * const currentVk =
+                    dynamic_cast<sword::VerseKey *>(m.getKey()))
+                currentVk->setIntros(oldIntros);
+    });
+}
+
+} // anonymous namespace
+
 CSwordKey::~CSwordKey() noexcept = default;
 
 QString CSwordKey::normalizedKey() const { return key(); }
@@ -50,6 +67,7 @@ QString CSwordKey::rawText() {
         return QString();
 
     auto & m = m_module->swordModule();
+    auto const restoreIntros = makeRestoreIntrosGuard(m);
     m.getKey()->copyFrom(asSwordKey());
 
     if (key().isNull())
@@ -62,6 +80,7 @@ QString CSwordKey::renderedText(const CSwordKey::TextRenderType mode) {
     BT_ASSERT(m_module);
 
     auto & m = m_module->swordModule();
+    auto const restoreIntros = makeRestoreIntrosGuard(m);
     if (auto * const vk_mod = dynamic_cast<sword::VerseKey *>(m.getKey()))
         vk_mod->setIntros(true);
 
@@ -123,6 +142,7 @@ QString CSwordKey::strippedText() {
         return QString();
 
     auto & m = m_module->swordModule();
+    auto const restoreIntros = makeRestoreIntrosGuard(m);
     m.getKey()->copyFrom(asSwordKey());
 
     return QString::fromUtf8(m.stripText());

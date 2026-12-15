@@ -46,9 +46,14 @@ CSwordVerseKey::CSwordVerseKey(const CSwordModuleInfo *module)
     {
         // Copy important settings like versification system
         m_key.copyFrom(bible->swordModule().getKey());
-        setKey(bible->lowerBound().key());
+        m_key.setIntros(false);
+        m_key.setAutoNormalize(true);
+        m_key.clearBounds();
+        setIndex(bible->lowerBound().index());
+        m_valid = !m_key.popError();
+    } else {
+        m_key.setAutoNormalize(true);
     }
-    m_key.setAutoNormalize(true);
 }
 
 CSwordVerseKey::CSwordVerseKey(CSwordVerseKey const & copy)
@@ -60,7 +65,7 @@ CSwordVerseKey::CSwordVerseKey(sword::VerseKey const * k,
                                CSwordModuleInfo const * module)
     : CSwordKey(module)
     , m_key(*k)
-{}
+{ m_key.setAutoNormalize(true); }
 
 CSwordVerseKey::~CSwordVerseKey() { delete m_afterChangedSignaller.data(); }
 
@@ -101,10 +106,16 @@ void CSwordVerseKey::setModule(const CSwordModuleInfo *newModule) {
     if(inVersification) {
         /// Limit to Bible bounds
         if (m_key._compare(bible->lowerBound().m_key) < 0) {
-            setKey(bible->lowerBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->lowerBound().index());
+            m_key.popError();
+            emitAfterChanged();
         }
         if (m_key._compare(bible->upperBound().m_key) > 0) {
-            setKey(bible->upperBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->upperBound().index());
+            m_key.popError();
+            emitAfterChanged();
         }
     }
 
@@ -278,12 +289,16 @@ bool CSwordVerseKey::next( const JumpType type ) {
     const CSBMI *bible = dynamic_cast<const CSBMI*>(module());
     if (bible != nullptr) {
         if (m_key._compare(bible->lowerBound().m_key) < 0 ) {
-            setKey(bible->lowerBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->lowerBound().index());
+            m_valid = !m_key.popError();
             ret = false;
         }
 
         if (m_key._compare(bible->upperBound().m_key) > 0 ) {
-            setKey(bible->upperBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->upperBound().index());
+            m_valid = !m_key.popError();
             ret = false;
         }
 
@@ -365,12 +380,16 @@ bool CSwordVerseKey::previous( const JumpType type ) {
     const CSBMI *bible = dynamic_cast<const CSBMI*>(module());
     if (bible != nullptr) {
         if (m_key._compare(bible->lowerBound().m_key) < 0 ) {
-            setKey(bible->lowerBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->lowerBound().index());
+            m_valid = !m_key.popError();
             ret = false;
         }
 
         if (m_key._compare(bible->upperBound().m_key) > 0 ) {
-            setKey(bible->upperBound().m_key);
+            m_key.clearBounds();
+            m_key.setIndex(bible->upperBound().index());
+            m_valid = !m_key.popError();
             ret = false;
         }
 

@@ -116,7 +116,10 @@ BtBibleKeyWidget::BtBibleKeyWidget(
     BT_CONNECT(bookChooser->menu(), &QMenu::triggered,
                [this](QAction * const action) {
                     auto bookname = action->property("bookname").toString();
-                    if (m_key->bookName() != bookname) {
+                    if (m_key->bookName() != bookname
+                        || m_key->chapter() != 1
+                        || m_key->verse() != 1)
+                    {
                         m_key->setBookName(std::move(bookname));
                         updateText();
                     }
@@ -133,7 +136,7 @@ BtBibleKeyWidget::BtBibleKeyWidget(
     BT_CONNECT(chapterChooser->menu(), &QMenu::triggered,
                [this](QAction * const action) {
                    int const n = action->property("chapter").toInt();
-                   if (m_key->chapter() != n) {
+                   if (m_key->chapter() != n || m_key->verse() != 1) {
                        m_key->setChapter(n);
                        updateText();
                    }

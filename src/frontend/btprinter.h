@@ -32,7 +32,9 @@ private: // methods:
 
     QString renderEntry(KeyTreeItem const & item,
                         CSwordKey * const key = nullptr) const override;
-    QString finishText(QString const & text, KeyTree const & tree)
+    QString finishText(QString const & text,
+                       KeyTree const & tree,
+                       QString const & chapterTitle)
             const override;
 
 };

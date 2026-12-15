@@ -116,12 +116,15 @@ class CTextRendering {
 
     public: // methods:
 
-        CTextRendering(bool addText);
+        CTextRendering(bool addText, bool forQtRichText = true);
         CTextRendering(bool addText,
                        DisplayOptions const & displayOptions,
-                       FilterOptions const & filterOptions);
+                       FilterOptions const & filterOptions,
+                       bool forQtRichText = true);
 
         virtual ~CTextRendering();
+
+        bool forQtRichText() const noexcept { return m_forQtRichText; }
 
         FilterOptions const & filterOptions() const noexcept
         { return m_filterOptions; }
@@ -139,19 +142,22 @@ class CTextRendering {
             m_displayOptions = displayOptions;
         }
 
-        QString renderKeyTree(KeyTree const & tree) const;
+        QString renderKeyTree(KeyTree const & tree,
+                              QString const & chapterTitle = {}) const;
 
         QString renderKeyRange(
                 CSwordVerseKey const & lowerBound,
                 CSwordVerseKey const & upperBound,
                 const BtConstModuleList &modules,
                 const QString &hightlightKey = QString(),
-                const KeyTreeItem::Settings &settings = KeyTreeItem::Settings());
+                const KeyTreeItem::Settings &settings = KeyTreeItem::Settings(),
+                QString const & chapterTitle = {});
 
         QString renderSingleKey(
                 const QString &key,
                 const BtConstModuleList &modules,
-                const KeyTreeItem::Settings &settings = KeyTreeItem::Settings());
+                const KeyTreeItem::Settings &settings = KeyTreeItem::Settings(),
+                QString const & chapterTitle = {});
 
     protected: // methods:
 
@@ -159,7 +165,8 @@ class CTextRendering {
         virtual QString renderEntry(KeyTreeItem const & item,
                                     CSwordKey * key = nullptr) const;
         virtual QString finishText(QString const & text,
-                                   KeyTree const & tree) const;
+                                   KeyTree const & tree,
+                                   QString const & chapterTitle) const;
         virtual QString entryLink(KeyTreeItem const & item,
                                   CSwordModuleInfo const & module) const;
 
@@ -168,6 +175,7 @@ class CTextRendering {
         DisplayOptions m_displayOptions;
         FilterOptions m_filterOptions;
         bool const m_addText;
+        bool const m_forQtRichText;
 
 }; /* class CTextRendering */
 

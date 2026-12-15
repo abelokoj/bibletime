@@ -262,6 +262,7 @@ void BtQmlInterface::setMagReferenceByUrl(const QString& url) {
 void BtQmlInterface::settingsChanged() {
     getFontsFromSettings();
     changeColorTheme();
+    m_moduleTextModel->refresh();
     Q_EMIT textChanged();
 }
 

@@ -74,15 +74,14 @@ bool CExportManager::saveKey(CSwordKey const * const key,
                 dynamic_cast<CSwordVerseKey const *>(key);
         auto const render = newRenderer(format, addText);
         if (vk && vk->isBoundSet()) {
-            text = render->renderKeyRange(vk->lowerBound(),
-                                          vk->upperBound(),
-                                          modules);
-            text.replace(QStringLiteral("#CHAPTERTITLE#"),
-                         QStringLiteral("%1 %2")
-                         .arg(vk->bookName())
-                         .arg(QString::number(vk->chapter())));
-            text.replace(QStringLiteral("#TEXT_ALIGN#"),
-                         QStringLiteral("right"));
+            text = render->renderKeyRange(
+                        vk->lowerBound(),
+                        vk->upperBound(),
+                        modules,
+                        QString(),
+                        CTextRendering::KeyTreeItem::Settings(),
+                        QStringLiteral("%1 %2")
+                        .arg(vk->bookName(), QString::number(vk->chapter())));
         } else { // no range supported
             text = render->renderSingleKey(key->key(), modules);
         }
@@ -411,7 +410,8 @@ std::unique_ptr<CTextRendering> CExportManager::newRenderer(Format const format,
     if (format == HTML)
         return R{new CTextRendering(addText,
                                     m_displayOptions,
-                                    filterOptions)};
+                                    filterOptions,
+                                    false)};
     return R{new CPlainTextExportRendering(addText,
                                            m_displayOptions,
                                            filterOptions)};

@@ -37,7 +37,9 @@ class CPlainTextExportRendering: public CTextRendering {
 
         QString renderEntry(KeyTreeItem const & item, CSwordKey * key = nullptr)
                 const override;
-        QString finishText(QString const & text, KeyTree const & tree)
+        QString finishText(QString const & text,
+                           KeyTree const & tree,
+                           QString const & chapterTitle)
                 const override;
 
 }; /* class CPlainTextExportRendering */

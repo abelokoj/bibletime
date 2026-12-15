@@ -52,9 +52,11 @@ QString CPlainTextExportRendering::renderEntry(KeyTreeItem const & i,
 }
 
 QString CPlainTextExportRendering::finishText(QString const & text,
-                                              KeyTree const & tree) const
+                                              KeyTree const & tree,
+                                              QString const & chapterTitle) const
 {
     Q_UNUSED(tree)
+    Q_UNUSED(chapterTitle)
     return text;
 }
 

@@ -26,8 +26,8 @@ Item {
     signal setSelection(bool selected, int selectFirstIndex, int selectLastIndex, int posFirst, int posLast)
 
     function minHeight() {
-        var h = columnText.height + (isBlank(displayTitle) ? 0 : columnTitle.height);
-        return h;
+        return Math.ceil(columnText.height)
+               + (columnTitle.visible ? Math.ceil(columnTitle.height) : 0);
     }
 
     function select(posFirst, posLast) {
@@ -56,9 +56,7 @@ Item {
     }
 
     function isBlank(text) {
-        var t = text;
-        t.trim();
-        return t.length === 0;
+        return !text || text.trim().length === 0;
     }
 
     Rectangle {
@@ -82,7 +80,7 @@ Item {
         font: columnView.font
         text: displayTitle
         textFormat: Text.RichText
-        visible: displayTitle != ""
+        visible: !isBlank(displayTitle)
         width: columnView.width
         wrapMode: Text.WordWrap
     }
@@ -95,11 +93,8 @@ Item {
         color: columnView.textColor
         font: columnView.font
         readOnly: true
-        text: {
-            var isHtml = displayView.textIsHtml(displayText);
-            textFormat = isHtml;
-            return displayText;
-        }
+        textFormat: displayView.textIsHtml(displayText)
+        text: displayText
         visible: listView.columns > 0
         width: columnView.width
         wrapMode: Text.WordWrap

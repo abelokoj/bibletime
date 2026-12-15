@@ -91,13 +91,17 @@ QString BtPrinter::renderEntry(KeyTreeItem const & i, CSwordKey * key) const {
     return CDisplayRendering::renderEntry(i);
 }
 
-QString BtPrinter::finishText(QString const & text, KeyTree const & tree) const
+QString BtPrinter::finishText(QString const & text,
+                              KeyTree const & tree,
+                              QString const & chapterTitle) const
 {
     BtConstModuleList const modules = collectModules(tree);
     BT_ASSERT(!modules.empty());
 
     CDisplayTemplateMgr::Settings settings;
     //settings.modules = modules;
+    settings.chapterTitle = chapterTitle;
+    settings.forQtRichText = m_forQtRichText;
     settings.pageCSS_ID = QStringLiteral("printer");
     if (modules.count() == 1)
         settings.langAbbrev = modules.first()->language()->abbrev();

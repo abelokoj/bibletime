@@ -1,0 +1,239 @@
+name: Windows Build & Installer (Integration)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'integration/*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2000
+          fetch-tags: true
+
+      - name: Set up MSYS2 UCRT64 toolchain and Qt6/CLucene/ICU
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            tar
+            gzip
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-speech
+            mingw-w64-ucrt-x86_64-clucene
+            mingw-w64-ucrt-x86_64-icu
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-nsis
+
+      - name: Cache SWORD 1.9.0 build
+        id: cache-sword
+        uses: actions/cache@v4
+        with:
+          path: C:/sword-ucrt64
+          key: sword-1.9.0-ucrt64-v1
+
+      - name: Build and install SWORD 1.9.0 (if not cached)
+        if: steps.cache-sword.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sword-src /tmp/sword-build
+          curl -fSL "https://crosswire.org/ftpmirror/pub/sword/source/v1.9/sword-1.9.0.tar.gz" -o /tmp/sword.tar.gz
+          tar -xzf /tmp/sword.tar.gz -C /tmp/sword-src --strip-components=1 --exclude='*/bindings/Android'
+          cmake -S /tmp/sword-src -B /tmp/sword-build -G Ninja \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/c/sword-ucrt64 \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DCMAKE_CXX_FLAGS="-fpermissive" \
+            -DCMAKE_C_FLAGS="-fpermissive" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--export-all-symbols" \
+            -DCURL_LIBRARY=/ucrt64/lib/libcurl.dll.a \
+            -DCURL_LIBRARIES=/ucrt64/lib/libcurl.dll.a \
+            -DLIBSWORD_LIBRARY_TYPE=Shared \
+            -DWITH_ICU=ON \
+            -DWITH_CURL=ON \
+            -DWITH_ZLIB=ON \
+            -DWITH_CLUCENE=OFF \
+            -DSWORD_BUILD_UTILS=No \
+            -DSWORD_BUILD_TESTS=No \
+            -DSWORD_BUILD_EXAMPLES=No \
+            -DSWORD_BINDINGS=
+          cmake --build /tmp/sword-build -j4
+          cmake --install /tmp/sword-build
+
+      - name: Configure and compile BibleTime
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          export PKG_CONFIG_PATH="/c/sword-ucrt64/lib/pkgconfig:/ucrt64/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          export CMAKE_PREFIX_PATH="/c/sword-ucrt64:/ucrt64"
+          cmake -S . -B build-win -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/dist/BibleTime" \
+            -DBUILD_HANDBOOK_HTML=OFF \
+            -DBUILD_HANDBOOK_PDF=OFF \
+            -DBUILD_HOWTO_HTML=OFF \
+            -DBUILD_HOWTO_PDF=OFF
+          cmake --build build-win -j4
+          cmake --install build-win
+
+      - name: Stage Windows runtime DLLs, Qt6 plugins, and SWORD locales
+        run: |
+          set -euo pipefail
+          STAGE="$PWD/dist/BibleTime"
+          BIN="$STAGE/bin"
+
+          # Install SWORD DLL and locales.d required by directory.cpp on Windows
+          mkdir -p "$STAGE/share/sword/locales.d"
+          cp -v /c/sword-ucrt64/bin/libsword*.dll "$BIN/" 2>/dev/null || cp -v /c/sword-ucrt64/lib/libsword*.dll "$BIN/"
+          cp -r /c/sword-ucrt64/share/sword/locales.d/* "$STAGE/share/sword/locales.d/"
+
+          # Deploy Qt6 runtime, QML modules, and plugins
+          WINDEPLOYQT="$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)"
+          "$WINDEPLOYQT" \
+            --release \
+            --dir "$BIN" \
+            --plugindir "$BIN/plugins" \
+            --qmldir "$PWD/src/frontend/display/modelview" \
+            "$BIN/bibletime.exe"
+
+          # Write qt.conf so Qt finds plugins & QML relative to bin/
+          QML_REL="."
+          if [ -d "$BIN/qml" ]; then
+            QML_REL="qml"
+          fi
+          cat > "$BIN/qt.conf" << EOF
+          [Paths]
+          Plugins = plugins
+          Imports = ${QML_REL}
+          QmlImports = ${QML_REL}
+          EOF
+
+          # Copy all transitive UCRT64 DLL dependencies (ICU, CLucene, cURL, OpenSSL, GCC runtime, etc.)
+          copy_deps() {
+            local changed=1
+            while [ "$changed" -eq 1 ]; do
+              changed=0
+              while IFS= read -r dll; do
+                if [ -f "$dll" ]; then
+                  base="$(basename "$dll")"
+                  if [ ! -f "$BIN/$base" ]; then
+                    cp "$dll" "$BIN/$base"
+                    changed=1
+                  fi
+                fi
+              done < <(
+                find "$BIN" -type f \( -name '*.exe' -o -name '*.dll' \) -print0 \
+                | xargs -0 ldd 2>/dev/null \
+                | awk '/=> \/ucrt64\/bin\// { print $3 }' \
+                | sort -u
+              )
+            done
+          }
+          copy_deps
+
+          echo "=== Staged bin/ contents ==="
+          ls -lh "$BIN" | head -n 40
+
+      - name: Package Portable ZIP and Windows NSIS Installer
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          mkdir -p "$ROOT/artifacts"
+
+          # 1. Portable ZIP
+          (cd "$ROOT/dist" && zip -r -9 "$ROOT/artifacts/BibleTime-integration-win64-portable.zip" BibleTime)
+
+          # 2. NSIS Windows Installer (.exe)
+          cp "$ROOT/pics/icons/bibletime.ico" "$ROOT/dist/bibletime.ico"
+          cp "$ROOT/LICENSE" "$ROOT/dist/LICENSE.txt"
+
+          cat > "$ROOT/dist/installer.nsi" << 'EOF'
+          !include "MUI2.nsh"
+
+          Name "BibleTime (Integration Test Build)"
+          OutFile "..\artifacts\BibleTime-integration-win64-setup.exe"
+          InstallDir "$PROGRAMFILES64\BibleTime"
+          InstallDirRegKey HKLM "Software\BibleTime" "Install_Dir"
+          RequestExecutionLevel admin
+          SetCompressor /SOLID lzma
+
+          !define MUI_ICON "bibletime.ico"
+          !define MUI_UNICON "bibletime.ico"
+          !define MUI_ABORTWARNING
+          !define MUI_FINISHPAGE_RUN "$INSTDIR\bin\bibletime.exe"
+
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_LICENSE "LICENSE.txt"
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+
+          !insertmacro MUI_LANGUAGE "English"
+
+          Section "BibleTime" SecMain
+            SetOutPath "$INSTDIR"
+            File /r "BibleTime\*.*"
+
+            WriteRegStr HKLM "Software\BibleTime" "Install_Dir" "$INSTDIR"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime" "DisplayName" "BibleTime"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime" "DisplayIcon" "$INSTDIR\bin\bibletime.exe"
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime" "NoModify" 1
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime" "NoRepair" 1
+
+            WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+            CreateDirectory "$SMPROGRAMS\BibleTime"
+            CreateShortcut "$SMPROGRAMS\BibleTime\BibleTime.lnk" "$INSTDIR\bin\bibletime.exe"
+            CreateShortcut "$SMPROGRAMS\BibleTime\Uninstall BibleTime.lnk" "$INSTDIR\Uninstall.exe"
+            CreateShortcut "$DESKTOP\BibleTime.lnk" "$INSTDIR\bin\bibletime.exe"
+          SectionEnd
+
+          Section "Uninstall"
+            Delete "$DESKTOP\BibleTime.lnk"
+            RMDir /r "$SMPROGRAMS\BibleTime"
+            RMDir /r "$INSTDIR"
+            DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\BibleTime"
+            DeleteRegKey HKLM "Software\BibleTime"
+          SectionEnd
+          EOF
+
+          (cd "$ROOT/dist" && makensis installer.nsi)
+          ls -lh "$ROOT/artifacts"
+
+      - name: Upload Windows Setup Installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BibleTime-integration-win64-setup
+          path: artifacts/BibleTime-integration-win64-setup.exe
+          if-no-files-found: error
+
+      - name: Upload Windows Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: BibleTime-integration-win64-portable
+          path: artifacts/BibleTime-integration-win64-portable.zip
+          if-no-files-found: error

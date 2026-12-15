@@ -38,7 +38,7 @@ MESSAGE(STATUS "Found CLucene: ${CLucene_VERSION}")
 # Build options, definitions, linker flags etc for all targets:
 #
 IF(NOT (DEFINED BT_RUNTIME_DOCDIR))
-    IF(MSVC)
+    IF(WIN32)
         SET(BT_RUNTIME_DOCDIR "${BT_DOCDIR}")
     ELSE()
         SET(BT_RUNTIME_DOCDIR "${BT_DOCDIR_ABSOLUTE}")
@@ -82,8 +82,8 @@ TARGET_COMPILE_DEFINITIONS("bibletime" PRIVATE
     "QT_NO_KEYWORDS"
     "QT_DISABLE_DEPRECATED_UP_TO=0x060500"
     "$<$<CXX_COMPILER_ID:MSVC>:SWUSINGDLL>"
-    "$<$<CXX_COMPILER_ID:MSVC>:_UNICODE>"
-    "$<$<CXX_COMPILER_ID:MSVC>:UNICODE>"
+    "$<$<BOOL:${WIN32}>:_UNICODE>"
+    "$<$<BOOL:${WIN32}>:UNICODE>"
     "$<$<CONFIG:Release>:NDEBUG>"
     "$<$<CONFIG:Release>:QT_NO_DEBUG>"
 )
@@ -254,6 +254,6 @@ ENDIF()
 ######################################################
 # Binary packages:
 #
-IF(WIN32 AND NOT UNIX)
+IF(MSVC)
   INCLUDE("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BTBinaryPackageWindows.cmake")
 ENDIF()

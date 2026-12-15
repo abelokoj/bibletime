@@ -42,6 +42,12 @@ inline QString readFileToString(const QString & filename) {
 
 auto const defaultTemplateName = QStringLiteral("Blue.css");
 
+inline QString escapeCssFontFamily(QString family) {
+    family.replace(QChar(u'\\'), QStringLiteral("\\\\"))
+          .replace(QChar(u'\''), QStringLiteral("\\'"));
+    return family;
+}
+
 } // anonymous namespace
 
 CDisplayTemplateMgr * CDisplayTemplateMgr::m_instance = nullptr;
@@ -163,9 +169,9 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
     {
         const QFont & f = btConfig().getDefaultFont();
         langCSS.append(
-                    QStringLiteral("#content{font-family:%1;font-size:%2pt;"
+                    QStringLiteral("#content{font-family:'%1';font-size:%2pt;"
                                    "font-weight:%3;font-style:%4}")
-                    .arg(f.family(),
+                    .arg(escapeCssFontFamily(f.family()),
                          QString::number(f.pointSizeF() * fontScale, 'f'),
                          f.bold()
                          ? QStringLiteral("bold")
@@ -215,11 +221,11 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
                 /// \todo Add support translating more QFont properties to CSS.
 
                 langCSS.append(
-                            QStringLiteral("*[lang=%1]{font-family:%2;"
+                            QStringLiteral("*[lang=\"%1\"]{font-family:'%2';"
                                            "font-size:%3pt;font-weight:%4;"
                                            "font-style:%5;text-decoration:%6}")
                             .arg(lang->abbrev(),
-                                 f.family(),
+                                 escapeCssFontFamily(f.family()),
                                  QString::number(f.pointSizeF() * fontScale, 'f'),
                                  QString::number(fontWeight),
                                  fontStyleString,
@@ -230,6 +236,9 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
 
     namespace DU = util::directory;
     auto output = m_templateMap[templateIsCss ? cssTemplateBase : name];
+    if (templateIsCss)
+        output.replace(QStringLiteral("#THEME_STYLE#"), m_cssMap[name]);
+
     output.replace(QStringLiteral("#TITLE#"), settings.title)
           .replace(QStringLiteral("#LANG_ABBREV#"), settings.langAbbrev)
           .replace(QStringLiteral("#DISPLAYTYPE#"), displayTypeString)
@@ -238,15 +247,35 @@ QString CDisplayTemplateMgr::fillTemplate(const QString & name,
                    settings.textDirection == CSwordModuleInfo::LeftToRight
                    ? QStringLiteral("ltr")
                    : QStringLiteral("rtl"))
-          .replace(QStringLiteral("#CONTENT#"), content)
+          .replace(QStringLiteral("#TEXT_ALIGN#"),
+                   settings.forQtRichText
+                   ? QStringLiteral("left")
+                   : QStringLiteral("right"))
           .replace(QStringLiteral("#BODY_CLASSES#"),
                    QStringLiteral("%1 %1_%2").arg(displayTypeString,
                                                   moduleName))
           .replace(QStringLiteral("#DISPLAY_TEMPLATES_PATH#"),
                    DU::getDisplayTemplatesDir().absolutePath());
 
-    if (templateIsCss)
-        output.replace(QStringLiteral("#THEME_STYLE#"), m_cssMap[name]);
+    static auto const chapterTitleDivPlaceholder =
+            QStringLiteral(
+                "<div class=\"chaptertitle\"><center>#CHAPTERTITLE#"
+                "</center></div>");
+    if (settings.chapterTitle.isEmpty()) {
+        output.replace(chapterTitleDivPlaceholder, QString())
+              .replace(QStringLiteral("#CHAPTERTITLE#"), QString());
+    } else if (output.contains(chapterTitleDivPlaceholder)) {
+        output.replace(QStringLiteral("#CHAPTERTITLE#"),
+                       settings.chapterTitle);
+    } else {
+        output.replace(
+                    QStringLiteral("#CHAPTERTITLE#"),
+                    QStringLiteral(
+                        "<div class=\"chaptertitle\"><center>%1"
+                        "</center></div>").arg(settings.chapterTitle));
+    }
+
+    output.replace(QStringLiteral("#CONTENT#"), content);
 
     return output;
 }

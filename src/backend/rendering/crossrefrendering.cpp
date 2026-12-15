@@ -28,9 +28,11 @@ CrossRefRendering::CrossRefRendering(const DisplayOptions &displayOptions,
 }
 
 QString CrossRefRendering::finishText(QString const & text,
-                                      KeyTree const & tree) const
+                                      KeyTree const & tree,
+                                      QString const & chapterTitle) const
 {
     Q_UNUSED(tree)
+    Q_UNUSED(chapterTitle)
     return text;
 }
 

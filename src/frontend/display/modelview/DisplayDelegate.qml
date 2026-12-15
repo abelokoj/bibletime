@@ -17,7 +17,7 @@ Item {
     id: delegate
     property int spacing: 1.5 * BtQmlInterface.pixelsPerMM
     property int textWidth: listView.columns > 0 ? (listView.width / listView.columns) : listView.width
-    property int vertSpace: 1 * BtQmlInterface.pixelsPerMM
+    property int vertSpace: Math.ceil(1 * BtQmlInterface.pixelsPerMM)
     property bool updating: false
     property int _columnsRevision: 0
     required property int index

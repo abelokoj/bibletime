@@ -344,7 +344,6 @@ void CDisplaySettingsPage::updateStylePreview() {
     CDisplayRendering render;
     render.setDisplayTemplateName(styleName);
     QString text = render.renderKeyTree(tree);
-    text.replace(QStringLiteral("#CHAPTERTITLE#"), QString());
 
     // Update colors:
     QPalette p = m_stylePreviewViewer->palette();

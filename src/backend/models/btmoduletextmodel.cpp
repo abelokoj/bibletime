@@ -426,6 +426,11 @@ void BtModuleTextModel::setModules(const QStringList& modules) {
     reloadModules();
 }
 
+void BtModuleTextModel::refresh() {
+    beginResetModel();
+    endResetModel();
+}
+
 
 QVariant BtModuleTextModel::data(const QModelIndex & index, int role) const {
 
@@ -481,8 +486,6 @@ QString BtModuleTextModel::lexiconData(const QModelIndex & index, int role) cons
         if (keyName.isEmpty())
             return {};
         auto text = m_displayRendering.renderDisplayEntry(moduleList, keyName);
-        text.replace(QStringLiteral("#CHAPTERTITLE#"), QString());
-        text.replace(QStringLiteral("#TEXT_ALIGN#"), QStringLiteral("left"));
         return ColorManager::replaceColors(std::move(text));
     }
     else if (role == ModuleEntry::ReferenceRole){
@@ -509,8 +512,6 @@ QString BtModuleTextModel::bookData(const QModelIndex & index, int role) const {
                 m_displayRendering.displayOptions().verseNumbers
                 ? Rendering::CTextRendering::KeyTreeItem::Settings::SimpleKey
                 : Rendering::CTextRendering::KeyTreeItem::Settings::NoKey);
-        text.replace(QStringLiteral("#CHAPTERTITLE#"), QString());
-        text.replace(QStringLiteral("#TEXT_ALIGN#"), QStringLiteral("left"));
         return ColorManager::replaceColors(std::move(text));
     }
     return QString();
@@ -607,10 +608,9 @@ QString BtModuleTextModel::verseData(const QModelIndex & index, int role) const 
                     m_displayRendering.displayOptions().verseNumbers
                     ? Rendering::CTextRendering::KeyTreeItem::Settings::SimpleKey
                     : Rendering::CTextRendering::KeyTreeItem::Settings::NoKey,
-                    baseModule);
+                    baseModule,
+                    chapterTitle);
 
-        text.replace(QStringLiteral("#CHAPTERTITLE#"), chapterTitle);
-        text.replace(QStringLiteral("#TEXT_ALIGN#"), QStringLiteral("left"));
         return ColorManager::replaceColors(std::move(text));
     }
     return QString();

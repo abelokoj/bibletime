@@ -112,8 +112,6 @@ void CInfoDisplay::updateColors() {
 
 void CInfoDisplay::setInfo(const QString & renderedData, const QString & lang) {
     QString text = Rendering::formatInfo(renderedData, lang);
-    text.replace(QStringLiteral("#CHAPTERTITLE#"), QString());
-    text.replace(QStringLiteral("#TEXT_ALIGN#"), QStringLiteral("left"));
     text = ColorManager::replaceColors(text);
     m_textBrowser->setHtml(text);
 }

@@ -68,7 +68,7 @@ table .entry:nth-child(even) {
 
 #printer .entry { text-indent:15px; }
 /* Often needed to format BiDi text in the right way */
-/* .entry[dir=rtl] { text-align:#TEXT_ALIGN# !important; } */b
+/* .entry[dir=rtl] { text-align:#TEXT_ALIGN# !important; } */
 /* #printer .entry[dir=rtl] { } */
 
 /* Special formatting for the block element entries */
@@ -114,6 +114,7 @@ td.entry + td.entry {
 #bible div.currententry[dir=rtl] {
     border-left:none;
     border-right:10px solid #99B4FF;
+    text-align: #TEXT_ALIGN# !important;
 }
 #bible div.currententry, #bible td.currententry { }
 #bible td.currententry { }

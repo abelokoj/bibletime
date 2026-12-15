@@ -134,19 +134,22 @@ CTextRendering::KeyTreeItem::KeyTreeItem(const QString &startKey,
                 .arg(m_alternativeContent, module->name());
 }
 
-CTextRendering::CTextRendering(bool const addText)
+CTextRendering::CTextRendering(bool const addText, bool const forQtRichText)
     : CTextRendering(addText,
                      btConfig().getDisplayOptions(),
-                     btConfig().getFilterOptions())
+                     btConfig().getFilterOptions(),
+                     forQtRichText)
 {}
 
 CTextRendering::CTextRendering(
         bool const addText,
         DisplayOptions const & displayOptions,
-        FilterOptions const & filterOptions)
+        FilterOptions const & filterOptions,
+        bool const forQtRichText)
     : m_displayOptions(displayOptions)
     , m_filterOptions(filterOptions)
     , m_addText(addText)
+    , m_forQtRichText(forQtRichText)
 {}
 
 CTextRendering::~CTextRendering() = default;
@@ -162,7 +165,8 @@ BtConstModuleList CTextRendering::collectModules(KeyTree const & tree) {
     return modules;
 }
 
-QString CTextRendering::renderKeyTree(KeyTree const & tree) const {
+QString CTextRendering::renderKeyTree(KeyTree const & tree,
+                                      QString const & chapterTitle) const {
     //CSwordBackend::instance()()->setDisplayOptions( m_displayOptions );
     CSwordBackend::instance().setFilterOptions(m_filterOptions);
 
@@ -181,7 +185,7 @@ QString CTextRendering::renderKeyTree(KeyTree const & tree) const {
             t.append(renderEntry(item));
     }
 
-    return finishText(t, tree);
+    return finishText(t, tree, chapterTitle);
 }
 
 QString CTextRendering::renderKeyRange(
@@ -189,11 +193,15 @@ QString CTextRendering::renderKeyRange(
         CSwordVerseKey const & upperBound,
         const BtConstModuleList &modules,
         const QString &highlightKey,
-        const KeyTreeItem::Settings &keySettings)
+        const KeyTreeItem::Settings &keySettings,
+        QString const & chapterTitle)
 {
 
     if (lowerBound == upperBound) // same key, render single key:
-        return renderSingleKey(lowerBound.key(), modules, keySettings);
+        return renderSingleKey(lowerBound.key(),
+                               modules,
+                               keySettings,
+                               chapterTitle);
 
     // Render range:
     BT_ASSERT(lowerBound < upperBound);
@@ -223,17 +231,18 @@ QString CTextRendering::renderKeyRange(
             break;
         }
     } while (curKey <= upperBound);
-    return renderKeyTree(tree);
+    return renderKeyTree(tree, chapterTitle);
 }
 
 QString CTextRendering::renderSingleKey(
         const QString &key,
         const BtConstModuleList &modules,
-        const KeyTreeItem::Settings &settings)
+        const KeyTreeItem::Settings &settings,
+        QString const & chapterTitle)
 {
     KeyTree tree;
     tree.emplace_back(key, modules, settings);
-    return renderKeyTree(tree);
+    return renderKeyTree(tree, chapterTitle);
 }
 
 QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
@@ -453,11 +462,15 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
     return renderedText;
 }
 
-QString CTextRendering::finishText(QString const & text, KeyTree const & tree)
+QString CTextRendering::finishText(QString const & text,
+                                   KeyTree const & tree,
+                                   QString const & chapterTitle)
     const
 {
     CDisplayTemplateMgr::Settings settings;
     settings.modules = collectModules(tree);
+    settings.chapterTitle = chapterTitle;
+    settings.forQtRichText = m_forQtRichText;
     if (settings.modules.count() == 1) {
         CSwordModuleInfo const * const firstModule = settings.modules.first();
         settings.langAbbrev = firstModule->language()->abbrev();

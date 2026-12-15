@@ -47,21 +47,24 @@
 
 namespace Rendering {
 
-CDisplayRendering::CDisplayRendering()
+CDisplayRendering::CDisplayRendering(bool const forQtRichText)
     : CDisplayRendering(btConfig().getDisplayOptions(),
-                        btConfig().getFilterOptions())
+                        btConfig().getFilterOptions(),
+                        forQtRichText)
 {}
 
 CDisplayRendering::CDisplayRendering(DisplayOptions const & displayOptions,
-                                     FilterOptions const & filterOptions)
-    : CTextRendering(true, displayOptions, filterOptions)
+                                     FilterOptions const & filterOptions,
+                                     bool const forQtRichText)
+    : CTextRendering(true, displayOptions, filterOptions, forQtRichText)
 {}
 
 QString CDisplayRendering::renderDisplayEntry(
         BtConstModuleList const & modules,
         QString const & keyName,
         CTextRendering::KeyTreeItem::Settings::KeyRenderingFace keyRendering,
-        CSwordModuleInfo const * const baseModule)
+        CSwordModuleInfo const * const baseModule,
+        QString const & chapterTitle)
         const
 {
     BT_ASSERT(!keyName.isEmpty());
@@ -119,7 +122,7 @@ QString CDisplayRendering::renderDisplayEntry(
                       modules,
                       Settings{false, keyRendering},
                       sourceModule);
-    return renderKeyTree(tree);
+    return renderKeyTree(tree, chapterTitle);
 }
 
 QString CDisplayRendering::entryLink(KeyTreeItem const & item,
@@ -242,7 +245,9 @@ QString CDisplayRendering::keyToHTMLAnchor(QString const & key) {
 }
 
 QString
-CDisplayRendering::finishText(QString const & text, KeyTree const & tree) const
+CDisplayRendering::finishText(QString const & text,
+                              KeyTree const & tree,
+                              QString const & chapterTitle) const
 {
     BtConstModuleList modules = collectModules(tree);
 
@@ -282,6 +287,8 @@ CDisplayRendering::finishText(QString const & text, KeyTree const & tree) const
     CDisplayTemplateMgr::Settings settings;
     settings.modules = modules;
     settings.fontScale = m_fontScale;
+    settings.chapterTitle = chapterTitle;
+    settings.forQtRichText = m_forQtRichText;
     if (modules.count() == 1)
         if (auto const lang = modules.first()->language())
             if (auto const & abbrev = lang->abbrev(); !abbrev.isEmpty())

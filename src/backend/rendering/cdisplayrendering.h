@@ -30,9 +30,10 @@ public: // methods:
 
     static QString keyToHTMLAnchor(QString const& key);
 
-    CDisplayRendering();
+    explicit CDisplayRendering(bool forQtRichText = true);
     CDisplayRendering(DisplayOptions const & displayOptions,
-                      FilterOptions const & filterOptions);
+                      FilterOptions const & filterOptions,
+                      bool forQtRichText = true);
 
     QString const & displayTemplateName() const noexcept
     { return m_displayTemplateName; }
@@ -51,7 +52,8 @@ public: // methods:
             CTextRendering::KeyTreeItem::Settings::KeyRenderingFace
                     keyRendering =
                         CTextRendering::KeyTreeItem::Settings::CompleteShort,
-            CSwordModuleInfo const * baseModule = nullptr)
+            CSwordModuleInfo const * baseModule = nullptr,
+            QString const & chapterTitle = {})
             const;
 
 protected: // methods:
@@ -59,7 +61,9 @@ protected: // methods:
     QString entryLink(KeyTreeItem const & item,
                       CSwordModuleInfo const & module) const override;
 
-    QString finishText(QString const & text, KeyTree const & tree)
+    QString finishText(QString const & text,
+                       KeyTree const & tree,
+                       QString const & chapterTitle)
             const override;
 
 private: // Fields:

@@ -176,6 +176,9 @@ public:
     /** Load module pointers from module names */
     void reloadModules();
 
+    /** Reload rendered text for all items (e.g. after font/style changes). */
+    void refresh();
+
 private:
 
     CSwordTreeKey indexToBookKey(int index) const;

@@ -39,6 +39,9 @@ class CDisplayTemplateMgr {
             /** The title which is used for the new processed HTML page */
             QString title;
 
+            /** Optional chapter title shown above the content. */
+            QString chapterTitle;
+
             /** The language for the HTML page. */
             QString langAbbrev{"en"};
 
@@ -51,6 +54,14 @@ class CDisplayTemplateMgr {
 
             /** Font scaling factor for display window zoom. */
             double fontScale = 1.0;
+
+            /**
+              Whether the rendered HTML targets Qt rich text widgets
+              (QTextDocument/QTextEdit/QTextBrowser/QLabel) where Qt's RTL
+              CSS text-align workaround applies, as opposed to external HTML
+              export.
+            */
+            bool forQtRichText = true;
 
         };
 

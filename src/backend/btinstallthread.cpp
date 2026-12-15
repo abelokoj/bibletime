@@ -13,24 +13,47 @@
 #include "btinstallthread.h"
 
 #include <memory>
-#include <QDebug>
 #include <QByteArray>
+#include <QDebug>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QString>
-#include <QVariant>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <Qt>
+#include <utility>
+#include <vector>
+#include "../util/btconnect.h"
 #include "btinstallbackend.h"
-#include "drivers/cswordmoduleinfo.h"
-#include "managers/cswordbackend.h"
+#include "btinstallmgr.h"
 
 // Sword includes:
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wextra-semi"
+#pragma GCC diagnostic ignored "-Wsuggest-override"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wzero-as-null-pointer-constant"
+#endif
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wsuggest-destructor-override"
+#endif
 #include <installmgr.h>
 #include <swbuf.h>
 #include <swmgr.h>
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 
 
 namespace {
 
-inline bool runMkdir(QDir & dir, const QString & dirName) {
+inline bool runMkdir(QDir & dir, QString const & dirName) {
     if (!dir.exists(dirName)) {
         if (!dir.mkpath(dirName)) {
             qDebug() << "failed to make directory" << dirName;
@@ -41,109 +64,287 @@ inline bool runMkdir(QDir & dir, const QString & dirName) {
     return true;
 }
 
+bool ensureSwordTree(QString const & rootPath) {
+    QDir dir(rootPath);
+    return runMkdir(dir, rootPath)
+           && runMkdir(dir, QStringLiteral("modules"))
+           && runMkdir(dir, QStringLiteral("mods.d"));
 }
 
+std::unique_ptr<QTemporaryDir> makeTempSwordDir(QString const & targetDir,
+                                                QString const & prefix)
+{
+    auto tryCreate = [](QString const & baseDir, QString const & pfx) {
+        auto dir = std::make_unique<QTemporaryDir>(
+                QDir(baseDir).filePath(pfx + QStringLiteral("-XXXXXX")));
+        if (dir->isValid() && ensureSwordTree(dir->path()))
+            return dir;
+        return std::unique_ptr<QTemporaryDir>{};
+    };
+
+    QString const cleanTarget = QDir::cleanPath(targetDir);
+    QString const parentPath = QFileInfo(cleanTarget).path();
+    if (!parentPath.isEmpty() && parentPath != cleanTarget) {
+        if (auto dir = tryCreate(parentPath, prefix))
+            return dir;
+    }
+    if (auto dir = tryCreate(cleanTarget, prefix))
+        return dir;
+
+    auto fallback = std::make_unique<QTemporaryDir>();
+    if (fallback->isValid() && ensureSwordTree(fallback->path()))
+        return fallback;
+    return {};
+}
+
+QByteArray findSwordModuleName(sword::SWMgr & mgr, QString const & moduleName) {
+    QByteArray const exact = moduleName.toUtf8();
+    if (mgr.getModules().find(exact.constData()) != mgr.getModules().end())
+        return exact;
+    for (auto const & entry : mgr.getModules()) {
+        QString const candidate = QString::fromUtf8(entry.first.c_str());
+        if (candidate.compare(moduleName, Qt::CaseInsensitive) == 0)
+            return QByteArray(entry.first.c_str());
+    }
+    return {};
+}
+
+QString normalizePrefixPath(QString const & path) {
+    if (path.isEmpty())
+        return {};
+    QString const canonical = QFileInfo(path).canonicalFilePath();
+    if (!canonical.isEmpty())
+        return QDir::cleanPath(canonical);
+    return QDir::cleanPath(QDir(path).absolutePath());
+}
+
+void appendUniquePrefix(QStringList & prefixes, QString const & rawPath) {
+    QString const normalized = normalizePrefixPath(rawPath);
+    if (normalized.isEmpty())
+        return;
+    QFileInfo const candidateInfo(normalized);
+    for (QString const & existing : prefixes) {
+        if (existing == normalized || QFileInfo(existing) == candidateInfo)
+            return;
+    }
+    prefixes.append(normalized);
+}
+
+} // anonymous namespace
+
 void BtInstallThread::run() {
-    // Make sure target/mods.d and target/modules exist
-    /// \todo move this to some common precondition
-    QDir dir(m_destination);
-    if (!runMkdir(dir, m_destination)
-        || !runMkdir(dir, "modules")
-        || !runMkdir(dir, "mods.d"))
-    {
+    // Make sure target/mods.d and target/modules exist:
+    int const numJobs = static_cast<int>(m_jobs.size());
+    if (!ensureSwordTree(m_destination)) {
+        for (int i = 0; i < numJobs; ++i)
+            Q_EMIT installCompleted(i, false);
         return;
     }
 
-    for (m_currentModuleIndex = 0;
-         m_currentModuleIndex < m_modules.size();
-         ++m_currentModuleIndex)
-    {
-        installModule();
-        if (m_stopRequested.load(std::memory_order_relaxed))
+    for (int i = 0; i < numJobs; ++i) {
+        if (m_stopRequested.load(std::memory_order_acquire)) {
+            Q_EMIT installCompleted(i, false);
+            break;
+        }
+        installModule(i, m_jobs.at(i));
+        if (m_stopRequested.load(std::memory_order_acquire))
             break;
     }
 }
 
-void BtInstallThread::installModule() {
-    Q_EMIT preparingInstall(m_currentModuleIndex);
+void BtInstallThread::installModule(int const moduleIndex,
+                                    InstallJob const & job)
+{
+    Q_EMIT preparingInstall(moduleIndex);
 
-    const CSwordModuleInfo * const module = m_modules.at(m_currentModuleIndex);
+    sword::InstallSource installSource =
+            BtInstallBackend::source(job.installSourceName);
+    QByteArray const moduleNameUtf8 = job.moduleName.toUtf8();
 
-    QVariant vModuleName = module->property("installSourceName");
-    QString moduleName = vModuleName.toString();
-    sword::InstallSource installSource = BtInstallBackend::source(moduleName);
-
-    // Check whether it's an update. If yes, remove existing module first:
-    /// \todo silently removing without undo if the user cancels the update is WRONG!!!
-    if (!removeModule() && m_stopRequested.load(std::memory_order_relaxed))
+    // Step 1: Stage download/copy into a sibling temporary directory so any
+    // cancellation or download failure leaves an existing module untouched.
+    auto stagingDir = makeTempSwordDir(m_destination,
+                                       QStringLiteral(".bt-staging"));
+    if (!stagingDir) {
+        qWarning() << "Failed to create staging directory for module:"
+                   << job.moduleName;
+        Q_EMIT installCompleted(moduleIndex, false);
         return;
+    }
 
-    // manager for the destination path
-    sword::SWMgr lMgr(m_destination.toLatin1());
-    if (BtInstallBackend::isRemote(installSource)) {
-        int status = m_iMgr.installModule(&lMgr,
-                                          nullptr,
-                                          module->name().toLatin1(),
-                                          &installSource);
-        if (status == 0) {
-            Q_EMIT statusUpdated(m_currentModuleIndex, 100);
+    QByteArray const stagingPathEncoded = QFile::encodeName(stagingDir->path());
+    int stageStatus = -1;
+    {
+        BtInstallMgr downloadMgr(nullptr, &m_stopRequested);
+        BT_CONNECT(&downloadMgr, &BtInstallMgr::percentCompleted,
+                   this,
+                   [this, moduleIndex](int const totalProgress, int const) {
+                       Q_EMIT statusUpdated(moduleIndex, totalProgress);
+                   },
+                   Qt::DirectConnection);
+        BT_CONNECT(&downloadMgr, &BtInstallMgr::downloadStarted,
+                   this,
+                   [this, moduleIndex] {
+                       Q_EMIT downloadStarted(moduleIndex);
+                   },
+                   Qt::DirectConnection);
+
+        sword::SWMgr stagingMgr(stagingPathEncoded.constData(),
+                                true, nullptr, false, false);
+        if (BtInstallBackend::isRemote(installSource)) {
+            stageStatus = downloadMgr.installModule(&stagingMgr,
+                                                    nullptr,
+                                                    moduleNameUtf8.constData(),
+                                                    &installSource);
         } else {
-            qWarning() << "Error with install: " << status
-                       << "module:" << module->name();
+            stageStatus = downloadMgr.installModule(&stagingMgr,
+                                                    installSource.directory.c_str(),
+                                                    moduleNameUtf8.constData());
         }
-        Q_EMIT installCompleted(m_currentModuleIndex, status == 0);
-    } else { // Local source
-        int status = m_iMgr.installModule(&lMgr,
-                                          installSource.directory.c_str(),
-                                          module->name().toLatin1());
-        if (status == 0) {
-            Q_EMIT statusUpdated(m_currentModuleIndex, 100);
-        } else if (status != -1) {
-            qWarning() << "Error with install: " << status
-                       << "module:" << module->name();
+    }
+
+    if (stageStatus != 0 || m_stopRequested.load(std::memory_order_acquire)) {
+        if (stageStatus != 0 && stageStatus != -1
+            && !m_stopRequested.load(std::memory_order_acquire))
+        {
+            qWarning() << "Error with install:" << stageStatus
+                       << "module:" << job.moduleName;
         }
-        Q_EMIT installCompleted(m_currentModuleIndex, status == 0);
-    }
-}
-
-void BtInstallThread::slotManagerStatusUpdated(int totalProgress, int /*fileProgress*/) {
-    Q_EMIT statusUpdated(m_currentModuleIndex, totalProgress);
-}
-
-void BtInstallThread::slotDownloadStarted() {
-    Q_EMIT downloadStarted(m_currentModuleIndex);
-}
-
-bool BtInstallThread::removeModule() {
-    CSwordModuleInfo * const installedModule = m_modules.at(m_currentModuleIndex);
-    CSwordModuleInfo const * m =
-            CSwordBackend::instance().findModuleByName(installedModule->name());
-    std::unique_ptr<CSwordBackend const> backend;
-    if (!m) {
-        backend = BtInstallBackend::backend(
-                      BtInstallBackend::source(m_destination.toLatin1()));
-        m = backend->findModuleByName(installedModule->name());
+        Q_EMIT installCompleted(moduleIndex, false);
+        return;
     }
 
-    if (!m)
-        return false;
-
-    qDebug() << "Removing module" << installedModule->name();
-    QString prefixPath = m->config(CSwordModuleInfo::AbsoluteDataPath) + '/';
-    QString dataPath = m->config(CSwordModuleInfo::DataPath);
-    auto const moduleName(m->name());
-    backend.reset();
-
-    if (dataPath.left(2) == QStringLiteral("./"))
-        dataPath = dataPath.mid(2);
-
-    if (prefixPath.contains(dataPath)) {
-        prefixPath.remove(prefixPath.indexOf(dataPath), dataPath.length());
-    } else {
-        prefixPath = CSwordBackend::instance().prefixPath();
+    QByteArray stagedName;
+    {
+        sword::SWMgr stagedVerifyMgr(stagingPathEncoded.constData(),
+                                     true, nullptr, false, false);
+        stagedName = findSwordModuleName(stagedVerifyMgr, job.moduleName);
+    }
+    if (stagedName.isEmpty()) {
+        if (QDir(stagingDir->path() + QStringLiteral("/mods.d"))
+                .entryList(QDir::Files).isEmpty())
+        {
+            qWarning() << "Staged install produced no module files for:"
+                       << job.moduleName;
+            Q_EMIT installCompleted(moduleIndex, false);
+            return;
+        }
+        stagedName = moduleNameUtf8;
     }
 
-    sword::SWMgr mgr(prefixPath.toLatin1());
-    BtInstallMgr().removeModule(&mgr, moduleName.toLatin1());
-    return true;
+    // Step 2: Only after staging succeeds, back up and remove any existing
+    // installed copies across known prefixes.
+    QStringList candidatePrefixes;
+    appendUniquePrefix(candidatePrefixes, job.existingPrefixPath);
+    appendUniquePrefix(candidatePrefixes, m_destination);
+
+    struct BackupEntry {
+        QString prefixPath;
+        QByteArray swordModuleName;
+        std::unique_ptr<QTemporaryDir> backupDir;
+    };
+    std::vector<BackupEntry> backups;
+
+    BtInstallMgr commitMgr;
+    auto restoreBackups = [&backups, &commitMgr]() {
+        for (auto const & entry : backups) {
+            if (!entry.backupDir || !entry.backupDir->isValid())
+                continue;
+            if (!ensureSwordTree(entry.prefixPath))
+                continue;
+            QByteArray const prefixEncoded = QFile::encodeName(entry.prefixPath);
+            QByteArray const backupEncoded =
+                    QFile::encodeName(entry.backupDir->path());
+            sword::SWMgr restoreMgr(prefixEncoded.constData(),
+                                    true, nullptr, false, false);
+            int const restoreStatus =
+                    commitMgr.installModule(&restoreMgr,
+                                            backupEncoded.constData(),
+                                            entry.swordModuleName.constData());
+            if (restoreStatus != 0) {
+                qWarning() << "Failed to restore backup for module:"
+                           << entry.swordModuleName << "to" << entry.prefixPath
+                           << "status:" << restoreStatus;
+            }
+        }
+    };
+
+    bool backupAndRemoveOk = true;
+    for (QString const & prefix : candidatePrefixes) {
+        QByteArray const prefixEncoded = QFile::encodeName(prefix);
+        sword::SWMgr oldMgr(prefixEncoded.constData(),
+                            true, nullptr, false, false);
+        QByteArray const existingName = findSwordModuleName(oldMgr, job.moduleName);
+        if (existingName.isEmpty())
+            continue;
+
+        auto backupDir = makeTempSwordDir(prefix, QStringLiteral(".bt-backup"));
+        if (!backupDir) {
+            qWarning() << "Failed to create backup directory for module:"
+                       << job.moduleName << "at" << prefix;
+            backupAndRemoveOk = false;
+            break;
+        }
+
+        QByteArray const backupEncoded = QFile::encodeName(backupDir->path());
+        sword::SWMgr backupMgr(backupEncoded.constData(),
+                               true, nullptr, false, false);
+        int const backupStatus =
+                commitMgr.installModule(&backupMgr,
+                                        prefixEncoded.constData(),
+                                        existingName.constData());
+        if (backupStatus != 0) {
+            qWarning() << "Failed to back up existing module:"
+                       << job.moduleName << "from" << prefix
+                       << "status:" << backupStatus;
+            backupAndRemoveOk = false;
+            break;
+        }
+
+        qDebug() << "Removing module" << job.moduleName << "from" << prefix;
+        int const removeStatus =
+                commitMgr.removeModule(&oldMgr, existingName.constData());
+        backups.push_back(BackupEntry{prefix, existingName, std::move(backupDir)});
+        if (removeStatus != 0) {
+            qWarning() << "Failed to remove existing module:"
+                       << job.moduleName << "from" << prefix
+                       << "status:" << removeStatus;
+            backupAndRemoveOk = false;
+            break;
+        }
+    }
+
+    if (!backupAndRemoveOk) {
+        restoreBackups();
+        Q_EMIT installCompleted(moduleIndex, false);
+        return;
+    }
+
+    // Step 3: Commit from staging directory into the final destination,
+    // restoring backups on error.
+    QByteArray const destPathEncoded = QFile::encodeName(m_destination);
+    sword::SWMgr destMgr(destPathEncoded.constData(),
+                         true, nullptr, false, false);
+    int const commitStatus =
+            commitMgr.installModule(&destMgr,
+                                    stagingPathEncoded.constData(),
+                                    stagedName.constData());
+    if (commitStatus != 0) {
+        qWarning() << "Failed to commit staged module:" << job.moduleName
+                   << "status:" << commitStatus;
+        {
+            sword::SWMgr partialDestMgr(destPathEncoded.constData(),
+                                        true, nullptr, false, false);
+            QByteArray const partialName =
+                    findSwordModuleName(partialDestMgr, job.moduleName);
+            if (!partialName.isEmpty())
+                commitMgr.removeModule(&partialDestMgr, partialName.constData());
+        }
+        restoreBackups();
+        Q_EMIT installCompleted(moduleIndex, false);
+        return;
+    }
+
+    Q_EMIT statusUpdated(moduleIndex, 100);
+    Q_EMIT installCompleted(moduleIndex, true);
 }

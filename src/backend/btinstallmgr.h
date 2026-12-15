@@ -14,6 +14,7 @@
 
 #include <QObject>
 
+#include <atomic>
 #include <QString>
 
 // Sword includes:
@@ -42,7 +43,8 @@ class BtInstallMgr
 
 public: // methods:
 
-    BtInstallMgr(QObject * parent = nullptr);
+    BtInstallMgr(QObject * parent = nullptr,
+                 std::atomic<bool> const * stopRequested = nullptr);
     ~BtInstallMgr() override;
 
     bool isUserDisclaimerConfirmed() const override;
@@ -78,5 +80,6 @@ private: // fields:
     long m_totalBytes;
     long m_completedBytes;
     bool m_firstCallOfPreStatus;
+    std::atomic<bool> const * const m_stopRequested;
 
 };

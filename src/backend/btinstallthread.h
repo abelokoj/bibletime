@@ -18,37 +18,34 @@
 #include <QList>
 #include <QObject>
 #include <QString>
-#include <Qt>
-#include "btinstallmgr.h"
-#include "../util/btconnect.h"
+#include <utility>
 
-
-class CSwordModuleInfo;
 
 class BtInstallThread: public QThread {
 
         Q_OBJECT
 
-    public:
+    public: // types:
 
-        BtInstallThread(const QList<CSwordModuleInfo *> & modules,
-                        const QString & destination,
+        struct InstallJob {
+            QString moduleName;
+            QString installSourceName;
+            QString existingPrefixPath;
+        };
+
+    public: // methods:
+
+        BtInstallThread(QList<InstallJob> jobs,
+                        QString destination,
                         QObject * const parent = nullptr)
             : QThread(parent)
-            , m_modules(modules)
-            , m_destination(destination)
+            , m_jobs(std::move(jobs))
+            , m_destination(std::move(destination))
             , m_stopRequested(false)
-        {
-            BT_CONNECT(&m_iMgr, &BtInstallMgr::percentCompleted,
-                       this,    &BtInstallThread::slotManagerStatusUpdated,
-                       Qt::QueuedConnection);
-            BT_CONNECT(&m_iMgr, &BtInstallMgr::downloadStarted,
-                       this,    &BtInstallThread::slotDownloadStarted,
-                       Qt::QueuedConnection);
-        }
+        {}
 
-        void stopInstall()
-        { m_stopRequested.store(true, std::memory_order_relaxed); }
+        void stopInstall() noexcept
+        { m_stopRequested.store(true, std::memory_order_release); }
 
     Q_SIGNALS:
 
@@ -70,20 +67,12 @@ class BtInstallThread: public QThread {
 
     private: // methods:
 
-        void installModule();
-        bool removeModule();
-
-    private Q_SLOTS:
-
-        void slotDownloadStarted();
-        void slotManagerStatusUpdated(int totalProgress, int fileProgress);
+        void installModule(int moduleIndex, InstallJob const & job);
 
     private: // fields:
 
-        const QList<CSwordModuleInfo *> & m_modules;
-        const QString m_destination;
-        BtInstallMgr m_iMgr;
-        int m_currentModuleIndex = 0;
+        QList<InstallJob> const m_jobs;
+        QString const m_destination;
         std::atomic<bool> m_stopRequested;
 
 };

@@ -15,11 +15,13 @@
 #include <QObject>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <QIcon>
 #include <QMetaType>
 #include <QString>
 #include <QtGlobal>
+#include "../btglobal.h"
 #include "../cswordmodulesearch.h"
 #include "../language.h"
 
@@ -153,6 +155,24 @@ public: // types:
     };
     Q_DECLARE_FLAGS(Categories, Category)
 
+    struct IndexBuildParams {
+        QString moduleName;
+        QString prefixPath;
+        QString baseIndexDir;
+        QString standardIndexDir;
+        QString moduleVersion;
+        QString cipherKey;
+        ModuleType type = Bible;
+        bool hasVersion = false;
+        bool isEncrypted = false;
+        bool hasImportantFilterOption = false;
+        bool hasBibleBounds = false;
+        unsigned long lowerBoundIndex = 0;
+        unsigned long upperBoundIndex = 0;
+        unsigned long lexiconEntryCount = 0;
+        FilterOptions filterOptions;
+    };
+
 public: // methods:
 
     CSwordModuleInfo(CSwordModuleInfo &&) = delete;
@@ -243,6 +263,28 @@ wrong, or if the config file was write protected return false.
       \returns the path to this module's standard index
     */
     QString getModuleStandardIndexLocation() const;
+
+    /**
+      Captures all state required to build a search index off the main thread.
+      Must be called on the main thread.
+    */
+    IndexBuildParams prepareIndexBuild() const;
+
+    /**
+      Builds a search index using a private SWORD manager with no access to
+      shared backend, module, or configuration singletons. Thread-safe.
+      \returns true if the index was built, false if cancelled.
+      \throws when unsuccessful
+    */
+    static bool buildIndexForParams(
+            IndexBuildParams const & params,
+            std::atomic<bool> const & cancelFlag,
+            std::function<void(int)> const & onProgress = {});
+
+    /**
+      Notifies listeners on the main thread that this module's index was built.
+    */
+    void notifyIndexBuilt();
 
     /**
       Builds a search index for this module
@@ -406,7 +448,6 @@ protected: // methods:
     QString getFormattedConfigEntry(const QString & name) const;
 
     bool hasImportantFilterOption() const;
-    void setImportantFilterOptions(bool enable);
 
 Q_SIGNALS:
 

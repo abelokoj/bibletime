@@ -20,11 +20,13 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocale>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTextDocument>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -43,17 +45,28 @@
 // Sword includes:
 #ifdef __GNUC__
 #pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wextra-semi"
 #pragma GCC diagnostic ignored "-Wsuggest-override"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wzero-as-null-pointer-constant"
 #endif
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wsuggest-destructor-override"
+#endif
+#include <encfiltmgr.h>
 #include <listkey.h>
 #include <swbuf.h>
 #include <swconfig.h>
 #include <swkey.h>
+#include <swmgr.h>
 #include <swmodule.h>
 #include <swversion.h>
 #include <rtfhtml.h>
 #include <versekey.h>
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif
@@ -143,6 +156,35 @@ public: // Methods:
     Analyzer() : lucene::analysis::standard::StandardAnalyzer(stop_words) {}
 
 };
+
+void setMgrOption(sword::SWMgr & mgr,
+                  CSwordModuleInfo::FilterOption const & option,
+                  int const state)
+{
+    mgr.setGlobalOption(option.optionName, option.valueToString(state));
+}
+
+void setMgrFilterOptions(sword::SWMgr & mgr, FilterOptions const & options) {
+    setMgrOption(mgr, CSwordModuleInfo::footnotes,           options.footnotes);
+    setMgrOption(mgr, CSwordModuleInfo::strongNumbers,       options.strongNumbers);
+    setMgrOption(mgr, CSwordModuleInfo::headings,            options.headings);
+    setMgrOption(mgr, CSwordModuleInfo::morphTags,           options.morphTags);
+    setMgrOption(mgr, CSwordModuleInfo::lemmas,              options.lemmas);
+    setMgrOption(mgr, CSwordModuleInfo::hebrewPoints,        options.hebrewPoints);
+    setMgrOption(mgr, CSwordModuleInfo::hebrewCantillation,  options.hebrewCantillation);
+    setMgrOption(mgr, CSwordModuleInfo::greekAccents,        options.greekAccents);
+    setMgrOption(mgr, CSwordModuleInfo::redLetterWords,      options.redLetterWords);
+    setMgrOption(mgr, CSwordModuleInfo::textualVariants,     options.textualVariants);
+    setMgrOption(mgr, CSwordModuleInfo::morphSegmentation,   options.morphSegmentation);
+    setMgrOption(mgr, CSwordModuleInfo::scriptureReferences, options.scriptureReferences);
+}
+
+void setMgrImportantFilterOptions(sword::SWMgr & mgr, bool const enable) {
+    setMgrOption(mgr, CSwordModuleInfo::strongNumbers, enable ? 1 : 0);
+    setMgrOption(mgr, CSwordModuleInfo::morphTags,     enable ? 1 : 0);
+    setMgrOption(mgr, CSwordModuleInfo::footnotes,     enable ? 1 : 0);
+    setMgrOption(mgr, CSwordModuleInfo::headings,      enable ? 1 : 0);
+}
 
 } // anonymous namespace
 
@@ -396,88 +438,159 @@ bool CSwordModuleInfo::hasImportantFilterOption() const {
     return false;
 }
 
-inline void CSwordModuleInfo::setImportantFilterOptions(bool enable) {
-    m_backend.setOption(CSwordModuleInfo::strongNumbers, enable);
-    m_backend.setOption(CSwordModuleInfo::morphTags, enable);
-    m_backend.setOption(CSwordModuleInfo::footnotes, enable);
-    m_backend.setOption(CSwordModuleInfo::headings, enable);
+CSwordModuleInfo::IndexBuildParams CSwordModuleInfo::prepareIndexBuild() const {
+    IndexBuildParams params;
+    params.moduleName = m_cachedName;
+    params.baseIndexDir = getModuleBaseIndexLocation();
+    params.standardIndexDir = getModuleStandardIndexLocation();
+    params.hasVersion = m_cachedHasVersion;
+    if (m_cachedHasVersion)
+        params.moduleVersion = config(CSwordModuleInfo::ModuleVersion);
+    params.isEncrypted = isEncrypted();
+    if (params.isEncrypted)
+        params.cipherKey = config(CSwordModuleInfo::CipherKey);
+    params.type = m_type;
+    params.hasImportantFilterOption = hasImportantFilterOption();
+    params.filterOptions = btConfig().getFilterOptions();
+
+    QString dataPath = config(CSwordModuleInfo::DataPath);
+    if (dataPath.left(2) == QStringLiteral("./"))
+        dataPath = dataPath.mid(2);
+    QString prefixPath = config(CSwordModuleInfo::AbsoluteDataPath) + '/';
+    if (!dataPath.isEmpty() && prefixPath.contains(dataPath)) {
+        prefixPath.remove(prefixPath.indexOf(dataPath), dataPath.length());
+        params.prefixPath = QDir::cleanPath(prefixPath);
+    } else {
+        params.prefixPath = m_backend.prefixPath();
+    }
+
+    if (auto const * const bm = qobject_cast<CSwordBibleModuleInfo const *>(this)) {
+        params.hasBibleBounds = true;
+        long const low = bm->lowerBound().index();
+        long const high = bm->upperBound().index();
+        params.lowerBoundIndex = low > 0 ? static_cast<unsigned long>(low) : 0;
+        params.upperBoundIndex = high > 0 ? static_cast<unsigned long>(high) : 0;
+    }
+    if (m_type == CSwordModuleInfo::Lexicon) {
+        params.lexiconEntryCount = static_cast<unsigned long>(
+                static_cast<CSwordLexiconModuleInfo const *>(this)->entries().size());
+    }
+    return params;
 }
 
-void CSwordModuleInfo::buildIndex() {
-    auto cleanup =
-            qScopeGuard(
-                [this]() noexcept
-                { m_cancelIndexing.store(false, std::memory_order_relaxed); });
-#define CANCEL_INDEXING (m_cancelIndexing.load(std::memory_order_relaxed))
+bool CSwordModuleInfo::buildIndexForParams(
+        IndexBuildParams const & params,
+        std::atomic<bool> const & cancelFlag,
+        std::function<void(int)> const & onProgress)
+{
+    auto const isCanceled = [&cancelFlag]() noexcept {
+        return cancelFlag.load(std::memory_order_acquire);
+    };
+
+    if (isCanceled())
+        return false;
 
     try {
+        std::unique_ptr<sword::SWMgr> mgr;
+        sword::SWModule * swordModule = nullptr;
+        QByteArray const moduleNameUtf8 = params.moduleName.toUtf8();
+
+        if (!params.prefixPath.isEmpty()) {
+            QByteArray const prefixEncoded = QFile::encodeName(params.prefixPath);
+            mgr = std::make_unique<sword::SWMgr>(
+                    prefixEncoded.constData(),
+                    true,
+                    new sword::EncodingFilterMgr(sword::ENC_UTF8),
+                    false,
+                    false);
+            swordModule = mgr->getModule(moduleNameUtf8.constData());
+        }
+        if (!swordModule) {
+            mgr = std::make_unique<sword::SWMgr>(
+                    static_cast<sword::SWConfig *>(nullptr),
+                    static_cast<sword::SWConfig *>(nullptr),
+                    true,
+                    new sword::EncodingFilterMgr(sword::ENC_UTF8),
+                    true);
+            swordModule = mgr->getModule(moduleNameUtf8.constData());
+        }
+        if (!swordModule) {
+            throw std::runtime_error(
+                    QStringLiteral("Unable to load module \"%1\" for indexing.")
+                        .arg(params.moduleName).toStdString());
+        }
+
+        if (params.isEncrypted && !params.cipherKey.isEmpty()) {
+            mgr->setCipherKey(swordModule->getName(),
+                              params.cipherKey.toUtf8().constData());
+        }
+
         // Without this we don't get strongs, lemmas, etc.
-        m_backend.setFilterOptions(btConfig().getFilterOptions());
-        /* Make sure we reset all important filter options which influcence the
+        setMgrFilterOptions(*mgr, params.filterOptions);
+        /* Make sure we reset all important filter options which influence the
            plain filters. Turn on these options, they are needed for the
            EntryAttributes population */
-        setImportantFilterOptions(true);
+        setMgrImportantFilterOptions(*mgr, true);
 
-        /* We don't want the following in the text, the do not carry searchable
+        /* We don't want the following in the text, they do not carry searchable
            information. */
-        m_backend.setOption(CSwordModuleInfo::morphSegmentation, false);
-        m_backend.setOption(CSwordModuleInfo::scriptureReferences, false);
-        m_backend.setOption(CSwordModuleInfo::redLetterWords, false);
+        setMgrOption(*mgr, CSwordModuleInfo::morphSegmentation, 0);
+        setMgrOption(*mgr, CSwordModuleInfo::scriptureReferences, 0);
+        setMgrOption(*mgr, CSwordModuleInfo::redLetterWords, 0);
 
         // Do not use any stop words:
         Analyzer analyzer;
-        const QString index(getModuleStandardIndexLocation());
+        QByteArray const indexEncoded = QFile::encodeName(params.standardIndexDir);
 
         QDir dir(QStringLiteral("/"));
-        dir.mkpath(getGlobalBaseIndexLocation());
-        dir.mkpath(getModuleBaseIndexLocation());
-        dir.mkpath(getModuleStandardIndexLocation());
+        dir.mkpath(params.baseIndexDir);
+        dir.mkpath(params.standardIndexDir);
 
-        if (lucene::index::IndexReader::indexExists(index.toLatin1().constData()))
-            if (lucene::index::IndexReader::isLocked(index.toLatin1().constData()))
-                lucene::index::IndexReader::unlock(index.toLatin1().constData());
+        if (lucene::index::IndexReader::indexExists(indexEncoded.constData()))
+            if (lucene::index::IndexReader::isLocked(indexEncoded.constData()))
+                lucene::index::IndexReader::unlock(indexEncoded.constData());
 
         // Always create a new index:
         auto writer =
             std::make_optional<lucene::index::IndexWriter>(
-                index.toLatin1().constData(),
+                indexEncoded.constData(),
                 &analyzer,
                 true);
         writer->setMaxFieldLength(BT_MAX_LUCENE_FIELD_LENGTH);
         writer->setUseCompoundFile(true); // Merge segments into a single file
 
-        CSwordBibleModuleInfo *bm = qobject_cast<CSwordBibleModuleInfo*>(this);
+        unsigned long verseLowIndex = 0;
+        unsigned long verseHighIndex = 0;
 
-        unsigned long verseLowIndex;
-        unsigned long verseHighIndex;
-
-        if(bm)
-        {
-            verseLowIndex = bm->lowerBound().index();
-            verseHighIndex = bm->upperBound().index();
-        }
-        else
-        {
-            m_swordModule.setPosition(sword::TOP);
-            verseLowIndex = m_swordModule.getIndex();
-            m_swordModule.setPosition(sword::BOTTOM);
-            verseHighIndex = m_swordModule.getIndex();
+        if (params.hasBibleBounds) {
+            verseLowIndex = params.lowerBoundIndex;
+            verseHighIndex = params.upperBoundIndex;
+        } else {
+            swordModule->setPosition(sword::TOP);
+            long const low = swordModule->getIndex();
+            verseLowIndex = low > 0 ? static_cast<unsigned long>(low) : 0;
+            swordModule->setPosition(sword::BOTTOM);
+            long const high = swordModule->getIndex();
+            verseHighIndex = high > 0 ? static_cast<unsigned long>(high) : 0;
         }
 
         // verseLowIndex is not 0 in all cases (i.e. NT-only modules)
         unsigned long verseIndex = verseLowIndex + 1;
-        unsigned long verseSpan = verseHighIndex - verseLowIndex;
+        unsigned long verseSpan = (verseHighIndex >= verseLowIndex)
+                                  ? (verseHighIndex - verseLowIndex)
+                                  : 0;
 
         // Index() is not implemented properly for lexicons, so work around it:
-        if (m_type == CSwordModuleInfo::Lexicon) {
+        if (params.type == CSwordModuleInfo::Lexicon) {
             verseIndex = 0;
             verseLowIndex = 0;
-            verseSpan = static_cast<CSwordLexiconModuleInfo *>(this)->entries().size();
+            verseSpan = params.lexiconEntryCount;
         }
 
-        Q_EMIT indexingProgress(0);
+        if (onProgress)
+            onProgress(0);
 
-        sword::SWKey * const key = m_swordModule.getKey();
+        sword::SWKey * const key = swordModule->getKey();
         sword::VerseKey * const vk = dynamic_cast<sword::VerseKey *>(key);
 
         if (vk) {
@@ -491,23 +604,23 @@ void CSwordModuleInfo::buildIndex() {
 
         QByteArray textBuffer; // Holds UTF-8 data and is faster than QString.
 
-        // we start with the first module entry, key is automatically updated
-        // because key is a pointer to the modules key
-        m_swordModule.setSkipConsecutiveLinks(true);
+        // We start with the first module entry, key is automatically updated
+        // because key is a pointer to the module's key:
+        swordModule->setSkipConsecutiveLinks(true);
 
         auto const sPwcharBuffer =
             std::make_unique<wchar_t[]>(BT_MAX_LUCENE_FIELD_LENGTH + 1);
         wchar_t * const wcharBuffer = sPwcharBuffer.get();
         BT_ASSERT(wcharBuffer);
 
-        if(bm && vk) // Implied that vk could be null due to cast above
-            vk->setIndex(bm->lowerBound().index());
+        if (params.hasBibleBounds && vk)
+            vk->setIndex(static_cast<long>(params.lowerBoundIndex));
         else
-            m_swordModule.setPosition(sword::TOP);
+            swordModule->setPosition(sword::TOP);
 
-        bool importantFilterOption = hasImportantFilterOption();
+        bool const importantFilterOption = params.hasImportantFilterOption;
 
-        while (!(m_swordModule.popError()) && !CANCEL_INDEXING) {
+        while (!(swordModule->popError()) && !isCanceled()) {
 
             /* Also index Chapter 0 and Verse 0, because they might have
                information in the entry attributes. We used to just put their
@@ -523,7 +636,7 @@ void CSwordModuleInfo::buildIndex() {
             U(STORE_YES); U(STORE_NO); U(INDEX_NO); U(INDEX_TOKENIZED);
             #undef U
 
-            //index the key
+            // Index the key:
             lucene_utf8towcs(wcharBuffer, key->getText(), BT_MAX_LUCENE_FIELD_LENGTH);
 
             doc.add(*(new lucene::document::Field(static_cast<const TCHAR *>(_T("key")),
@@ -532,9 +645,9 @@ void CSwordModuleInfo::buildIndex() {
                                                   | LUCENE_INDEX_NO)));
 
             if (importantFilterOption) {
-                // Index text including strongs, morph, footnotes, and headings.
-                setImportantFilterOptions(true);
-                textBuffer.append(m_swordModule.stripText());
+                // Index text including strongs, morph, footnotes, and headings:
+                setMgrImportantFilterOptions(*mgr, true);
+                textBuffer.append(swordModule->stripText());
                 lucene_utf8towcs(wcharBuffer,
                                  static_cast<const char *>(textBuffer),
                                  BT_MAX_LUCENE_FIELD_LENGTH);
@@ -545,9 +658,9 @@ void CSwordModuleInfo::buildIndex() {
                 textBuffer.clear();
             }
 
-            // Index text without strongs, morph, footnotes, and headings.
-            setImportantFilterOptions(false);
-            textBuffer.append(m_swordModule.stripText());
+            // Index text without strongs, morph, footnotes, and headings:
+            setMgrImportantFilterOptions(*mgr, false);
+            textBuffer.append(swordModule->stripText());
             lucene_utf8towcs(wcharBuffer,
                              static_cast<const char *>(textBuffer),
                              BT_MAX_LUCENE_FIELD_LENGTH);
@@ -557,7 +670,7 @@ void CSwordModuleInfo::buildIndex() {
                                                   | LUCENE_INDEX_TOKENIZED)));
             textBuffer.clear();
 
-            for (auto & vp : m_swordModule.getEntryAttributes()["Footnote"]) {
+            for (auto & vp : swordModule->getEntryAttributes()["Footnote"]) {
                 lucene_utf8towcs(wcharBuffer, vp.second["body"], BT_MAX_LUCENE_FIELD_LENGTH);
                 doc.add(*(new lucene::document::Field(static_cast<const TCHAR *>(_T("footnote")),
                                                       static_cast<const TCHAR *>(wcharBuffer),
@@ -565,9 +678,9 @@ void CSwordModuleInfo::buildIndex() {
                                                       | LUCENE_INDEX_TOKENIZED)));
             }
 
-            // Headings
+            // Headings:
             for (auto & vp
-                 : m_swordModule.getEntryAttributes()["Heading"]["Preverse"])
+                 : swordModule->getEntryAttributes()["Heading"]["Preverse"])
             {
                 lucene_utf8towcs(wcharBuffer, vp.second, BT_MAX_LUCENE_FIELD_LENGTH);
                 doc.add(*(new lucene::document::Field(static_cast<const TCHAR *>(_T("heading")),
@@ -576,18 +689,18 @@ void CSwordModuleInfo::buildIndex() {
                                                       | LUCENE_INDEX_TOKENIZED)));
             }
 
-            // Strongs/Morphs
-            for (auto const & vp : m_swordModule.getEntryAttributes()["Word"]) {
+            // Strongs/Morphs:
+            for (auto const & vp : swordModule->getEntryAttributes()["Word"]) {
                 auto const & attrs = vp.second;
                 auto const partCountIter(attrs.find("PartCount"));
                 int partCount = (partCountIter != attrs.end())
                                 ? QString(partCountIter->second).toInt()
                                 : 0;
-                for (int i=0; i<partCount; i++) {
+                for (int i = 0; i < partCount; i++) {
 
                     sword::SWBuf lemmaKey = "Lemma";
                     if (partCount > 1)
-                        lemmaKey.appendFormatted(".%d", i+1);
+                        lemmaKey.appendFormatted(".%d", i + 1);
                     auto const lemmaIter(attrs.find(lemmaKey));
                     if (lemmaIter != attrs.end()) {
                         lucene_utf8towcs(wcharBuffer, lemmaIter->second, BT_MAX_LUCENE_FIELD_LENGTH);
@@ -610,49 +723,81 @@ void CSwordModuleInfo::buildIndex() {
             }
 
             writer->addDocument(&doc);
-            //Index() is not implemented properly for lexicons, so we use a
-            //workaround.
-            if (m_type == CSwordModuleInfo::Lexicon) {
+            // Index() is not implemented properly for lexicons, so we use a
+            // workaround:
+            if (params.type == CSwordModuleInfo::Lexicon) {
                 verseIndex++;
             } else {
-                verseIndex = m_swordModule.getIndex();
+                long const rawIndex = swordModule->getIndex();
+                verseIndex = rawIndex > 0
+                             ? static_cast<unsigned long>(rawIndex)
+                             : 0;
             }
 
-            if (verseIndex % 200 == 0) {
-                if (verseSpan == 0) { // Prevent division by zero
-                    Q_EMIT indexingProgress(0);
+            if (verseIndex % 200 == 0 && onProgress) {
+                if (verseSpan == 0 || verseIndex <= verseLowIndex) {
+                    onProgress(0);
                 } else {
-                    Q_EMIT indexingProgress(
-                            static_cast<int>(
-                                    (100 * (verseIndex - verseLowIndex))
-                                    / verseSpan));
+                    unsigned long const progress =
+                            (100 * (verseIndex - verseLowIndex)) / verseSpan;
+                    onProgress(progress > 100
+                               ? 100
+                               : static_cast<int>(progress));
                 }
             }
 
-            m_swordModule.increment();
-        } // while (!(m_module.Error()) && !CANCEL_INDEXING)
+            swordModule->increment();
+        } // while (!(swordModule->popError()) && !isCanceled())
 
-        if (!CANCEL_INDEXING)
+        bool const canceled = isCanceled();
+        if (!canceled)
             writer->optimize();
         writer->close();
         writer.reset();
 
-        if (CANCEL_INDEXING) {
-            deleteIndex();
-        } else {
-            QSettings module_config(getModuleBaseIndexLocation()
-                                    + QStringLiteral("/bibletime-index.conf"),
-                                    QSettings::IniFormat);
-            if (m_cachedHasVersion)
-                module_config.setValue(QStringLiteral("module-version"),
-                                       config(CSwordModuleInfo::ModuleVersion));
-            module_config.setValue(QStringLiteral("index-version"),
-                                   INDEX_VERSION);
-            Q_EMIT hasIndexChanged(true);
+        if (canceled) {
+            QDir(params.baseIndexDir).removeRecursively();
+            return false;
         }
-    // } catch (CLuceneError & e) {
+
+        QSettings module_config(params.baseIndexDir
+                                + QStringLiteral("/bibletime-index.conf"),
+                                QSettings::IniFormat);
+        if (params.hasVersion)
+            module_config.setValue(QStringLiteral("module-version"),
+                                   params.moduleVersion);
+        module_config.setValue(QStringLiteral("index-version"),
+                               INDEX_VERSION);
+        module_config.sync();
+        return true;
     } catch (...) {
-        deleteIndex();
+        QDir(params.baseIndexDir).removeRecursively();
+        throw;
+    }
+}
+
+void CSwordModuleInfo::notifyIndexBuilt() {
+    Q_EMIT hasIndexChanged(true);
+}
+
+void CSwordModuleInfo::buildIndex() {
+    auto cleanup =
+            qScopeGuard(
+                [this]() noexcept
+                { m_cancelIndexing.store(false, std::memory_order_relaxed); });
+    auto const params = prepareIndexBuild();
+    try {
+        bool const built = buildIndexForParams(
+                params,
+                m_cancelIndexing,
+                [this](int const progress) { Q_EMIT indexingProgress(progress); });
+        if (built) {
+            notifyIndexBuilt();
+        } else {
+            Q_EMIT hasIndexChanged(false);
+        }
+    } catch (...) {
+        Q_EMIT hasIndexChanged(false);
         throw;
     }
 }

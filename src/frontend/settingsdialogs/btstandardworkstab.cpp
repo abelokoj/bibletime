@@ -12,7 +12,9 @@
 
 #include "btstandardworkstab.h"
 
+#include <algorithm>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QLabel>
 #include <QSizePolicy>
@@ -36,8 +38,8 @@ BtStandardWorksTab::BtStandardWorksTab(CSwordSettingsPage *parent)
     m_explanationLabel = new QLabel(this);
     m_explanationLabel->setSizePolicy(QSizePolicy::MinimumExpanding,
                                       QSizePolicy::Preferred);
-    m_explanationLabel->setMaximumHeight(50);
-    m_explanationLabel->setMinimumWidth(300);
+    m_explanationLabel->setMinimumWidth(
+            std::max(300, fontMetrics().averageCharWidth() * 40));
     mainLayout->addWidget(m_explanationLabel);
 
     QFormLayout *formLayout = new QFormLayout;

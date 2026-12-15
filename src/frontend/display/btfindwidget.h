@@ -19,6 +19,7 @@
 
 
 class QCheckBox;
+class QEvent;
 class QLineEdit;
 class QToolButton;
 
@@ -55,6 +56,7 @@ public: // methods:
 
 protected: // Methods:
 
+    void changeEvent(QEvent * const event) final override;
     void timerEvent(QTimerEvent * const event) final override;
 
 private: // methods:
@@ -62,6 +64,7 @@ private: // methods:
     void queueHighlight();
     void highlightImmediately();
     void retranslateUi();
+    void updateIconSizes();
 
 Q_SIGNALS:
 
@@ -72,8 +75,9 @@ Q_SIGNALS:
 private: // fields:
 
     QLineEdit * m_textEditor;
-    QToolButton * m_nextButton;
-    QToolButton * m_previousButton;
+    QToolButton * m_closeButton = nullptr;
+    QToolButton * m_nextButton = nullptr;
+    QToolButton * m_previousButton = nullptr;
     QCheckBox * m_caseCheckBox;
     HighlightState m_lastHighlightState{{}, false};
     int m_throttleTimerId = 0;

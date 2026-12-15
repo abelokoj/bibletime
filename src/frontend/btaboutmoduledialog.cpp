@@ -12,6 +12,9 @@
 
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QSize>
 #include <QTextEdit>
 #include <QVBoxLayout>
 #include "../backend/drivers/cswordmoduleinfo.h"
@@ -26,7 +29,6 @@ BTAboutModuleDialog::BTAboutModuleDialog(const CSwordModuleInfo *moduleInfo,
         : QDialog(parent, flags)
         , m_moduleInfo(moduleInfo)
 {
-    resize(650, 400);
     QVBoxLayout* vboxLayout = new QVBoxLayout(this);
 
     m_textEdit = new QTextEdit(this);
@@ -43,6 +45,19 @@ BTAboutModuleDialog::BTAboutModuleDialog(const CSwordModuleInfo *moduleInfo,
 
     BT_CONNECT(moduleInfo, &QObject::destroyed,
                this, &BTAboutModuleDialog::close);
+
+    QSize targetSize = QSize(650, 400).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BTAboutModuleDialog::retranslateUi() {

@@ -57,6 +57,7 @@ class BtQmlInterface : public QObject {
     Q_PROPERTY(QColor       foregroundColor         READ getForegroundColor NOTIFY foregroundColorChanged)
     Q_PROPERTY(int          numModules              READ getNumModules NOTIFY numModulesChanged)
     Q_PROPERTY(double       pixelsPerMM             READ getPixelsPerMM NOTIFY pixelsPerMMChanged)
+    Q_PROPERTY(int          startDragDistance       READ getStartDragDistance NOTIFY startDragDistanceChanged)
     Q_PROPERTY(QVariant     textModel               READ getTextModel NOTIFY textModelChanged)
 
 public: /* Types: */
@@ -127,6 +128,7 @@ public:
     QString getLemmaFromLink(const QString& url);
     int getNumModules() const;
     double getPixelsPerMM() const;
+    int getStartDragDistance() const;
 
     Q_INVOKABLE void setSelection(int column,
                                   int startIndex,
@@ -162,6 +164,7 @@ Q_SIGNALS:
     void pixelsPerMMChanged();
     void positionItemOnScreen(int index);
     void setBibleReference(const QString& reference);
+    void startDragDistanceChanged();
     void textChanged();
     void textModelChanged();
     void updateReference(const QString& reference);

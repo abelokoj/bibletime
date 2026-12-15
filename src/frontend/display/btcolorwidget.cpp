@@ -12,7 +12,10 @@
 
 #include "btcolorwidget.h"
 
+#include <algorithm>
 #include <QColorDialog>
+#include <QEvent>
+#include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QSizePolicy>
@@ -29,13 +32,25 @@ BtColorWidget::BtColorWidget(QWidget * parent)
     setBackgroundRole(QPalette::Window);
 }
 
-QSize BtColorWidget::sizeHint() const { return QSize(35, 18); }
+QSize BtColorWidget::sizeHint() const {
+    auto const h = std::max(18, fontMetrics().height() + 4);
+    return QSize(std::max(35, h * 2), h);
+}
 
 void BtColorWidget::setColor(QColor const & color) {
     QPalette p(palette());
     p.setColor(QPalette::Normal, QPalette::Window, color);
     setPalette(p);
     update();
+}
+
+void BtColorWidget::changeEvent(QEvent * event) {
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::FontChange
+        || event->type() == QEvent::StyleChange)
+    {
+        updateGeometry();
+    }
 }
 
 void BtColorWidget::mouseReleaseEvent(QMouseEvent * event) {

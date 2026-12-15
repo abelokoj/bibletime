@@ -14,9 +14,11 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QGuiApplication>
 #include <QScreen>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
+#include <QStyleHints>
 #include <QTimerEvent>
 #include <utility>
 #include "../../../backend/config/btconfig.h"
@@ -31,6 +33,7 @@
 #include "../../../backend/rendering/ctextrendering.h"
 #include "../../../backend/rendering/btinforendering.h"
 #include "../../../util/btassert.h"
+#include "../../../util/btconnect.h"
 #include "../../bibletime.h"
 #include "../../btmoduleindexdialog.h"
 #include "../../cinfodisplay.h"
@@ -40,7 +43,11 @@
 BtQmlInterface::BtQmlInterface(QObject * parent)
     : QObject(parent)
     , m_moduleTextModel(new BtModuleTextModel(this))
-{}
+{
+    if (auto const * const styleHints = QGuiApplication::styleHints())
+        BT_CONNECT(styleHints, &QStyleHints::startDragDistanceChanged,
+                   this, &BtQmlInterface::startDragDistanceChanged);
+}
 
 BtQmlInterface::~BtQmlInterface() = default;
 
@@ -118,6 +125,12 @@ double BtQmlInterface::getPixelsPerMM() const {
     constexpr static double const millimetersPerInch = 25.4;
     return QGuiApplication::screens().first()->physicalDotsPerInchX()
             / millimetersPerInch;
+}
+
+int BtQmlInterface::getStartDragDistance() const {
+    if (auto const * const styleHints = QGuiApplication::styleHints())
+        return styleHints->startDragDistance();
+    return 8;
 }
 
 void BtQmlInterface::setSelection(int const column,

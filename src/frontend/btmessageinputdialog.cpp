@@ -12,10 +12,15 @@
 
 #include "btmessageinputdialog.h"
 
+#include <algorithm>
 #include <QAction>
 #include <QDialogButtonBox>
+#include <QFontMetrics>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QScreen>
+#include <QSize>
 #include <QSizePolicy>
 #include <QSpacerItem>
 #include <QTextBrowser>
@@ -34,7 +39,6 @@ BtMessageInputDialog::BtMessageInputDialog(QString const & title,
                                            Qt::WindowFlags f)
     : QDialog(parent, f)
 {
-    resize(280, 90);
     setWindowTitle(title);
     QVBoxLayout * verticalLayout = new QVBoxLayout(this);
 
@@ -44,7 +48,6 @@ BtMessageInputDialog::BtMessageInputDialog(QString const & title,
         infoTextView->setReadOnly(true);
         infoTextView->setOpenLinks(false);
         verticalLayout->addWidget(infoTextView);
-        resize(480, 200);
     }
 
     QSpacerItem * verticalSpacer = new QSpacerItem(20, 40, QSizePolicy::Minimum, QSizePolicy::Expanding);
@@ -88,6 +91,26 @@ BtMessageInputDialog::BtMessageInputDialog(QString const & title,
                this, &BtMessageInputDialog::accept);
     BT_CONNECT(buttonBox, &QDialogButtonBox::rejected,
                this, &BtMessageInputDialog::reject);
+
+    auto const fm = fontMetrics();
+    QSize targetSize =
+            infoMessage.isEmpty()
+            ? QSize(std::max(280, fm.averageCharWidth() * 38),
+                    std::max(90, fm.height() * 6))
+            : QSize(std::max(480, fm.averageCharWidth() * 62),
+                    std::max(200, fm.height() * 14));
+    targetSize = targetSize.expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 QString BtMessageInputDialog::getUserInput() const {

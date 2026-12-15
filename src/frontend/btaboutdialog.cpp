@@ -21,11 +21,14 @@
 #include <QFile>
 #include <QFont>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIODevice>
 #include <QLabel>
 #include <QPalette>
 #include <QPlainTextEdit>
+#include <QScreen>
+#include <QSize>
 #include <QTabWidget>
 #include <QTextBrowser>
 #include <QTextStream>
@@ -104,7 +107,6 @@ BtAboutDialog::BtAboutDialog(QWidget *parent, Qt::WindowFlags wflags)
         : QDialog(parent, wflags)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    resize(640, 380);
 
     QVBoxLayout *mainLayout = new QVBoxLayout;
 
@@ -166,6 +168,19 @@ BtAboutDialog::BtAboutDialog(QWidget *parent, Qt::WindowFlags wflags)
                this, &BtAboutDialog::reject);
 
     retranslateUi();
+
+    QSize targetSize = QSize(640, 380).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BtAboutDialog::resizeEvent(QResizeEvent* event) {

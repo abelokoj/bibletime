@@ -16,10 +16,12 @@
 #include <QApplication>
 #include <QByteArray>
 #include <QDialog>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QRect>
+#include <QScreen>
+#include <QSize>
 #include "../../backend/config/btconfig.h"
 #include "../../backend/drivers/btmoduleset.h"
 #include "../../util/btassert.h"
@@ -65,13 +67,22 @@ BtBookshelfWizard::BtBookshelfWizard(QWidget * parent, Qt::WindowFlags flags)
     setPage(WizardPage::installFinalPage, m_installFinalPage);
     setStartId(WizardPage::taskPage);
 
-    QRect rect = geometry();
-    rect.setWidth(780);
-    rect.setHeight(600);
-    setGeometry(rect);
     setOption(QWizard::NoBackButtonOnLastPage);
 
     retranslateUi();
+
+    QSize targetSize = QSize(780, 600).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 
     // Load wizard geometry:
     restoreGeometry(btConfig().value<QByteArray>(GeometryKey, QByteArray()));

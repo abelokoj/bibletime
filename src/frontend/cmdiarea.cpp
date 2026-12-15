@@ -120,7 +120,13 @@ QMdiSubWindow * CMDIArea::addDisplayWindow(CDisplayWindow * const displayWindow)
             }
         } else {
             //set the window to be big enough
-            subWindow->resize(400, 400);
+            QSize initialSize(400, 400);
+            if (auto const * const vp = viewport()) {
+                auto const vpSize = vp->size();
+                if (!vpSize.isEmpty())
+                    initialSize = initialSize.boundedTo(vpSize);
+            }
+            subWindow->resize(initialSize);
         }
         subWindow->raise();
     } else {

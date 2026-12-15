@@ -15,8 +15,11 @@
 #include <QDialogButtonBox>
 #include <QFlags>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QScreen>
+#include <QSize>
 #include <QTextEdit>
 #include <QTextOption>
 #include <QVBoxLayout>
@@ -34,7 +37,6 @@ BtEditBookmarkDialog::BtEditBookmarkDialog(const QString &key,
 {
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
-    resize(400, 300);
     setWindowIcon(CResMgr::mainIndex::bookmark::icon());
 
     m_layout = new QFormLayout;
@@ -70,6 +72,19 @@ BtEditBookmarkDialog::BtEditBookmarkDialog(const QString &key,
     retranslateUi();
 
     m_titleEdit->setFocus();
+
+    QSize targetSize = QSize(400, 300).expandedTo(sizeHint());
+    if (auto const * const targetScreen = screen()
+                                          ? screen()
+                                          : QGuiApplication::primaryScreen())
+    {
+        auto const available = targetScreen->availableGeometry().size();
+        if (!available.isEmpty())
+            targetSize = targetSize.boundedTo(
+                    QSize((available.width() * 9) / 10,
+                          (available.height() * 9) / 10));
+    }
+    resize(targetSize);
 }
 
 void BtEditBookmarkDialog::retranslateUi() {

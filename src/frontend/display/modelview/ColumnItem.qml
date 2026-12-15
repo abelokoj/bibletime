@@ -16,18 +16,22 @@ import QtQuick 2.2
 Item {
     id: columnView
 
+    required property int rowIndex
+    required property int column
+    required property string displayText
+    required property string displayTitle
+    required property font font
     visible: columnView.column < listView.columns
     property alias length: columnText.length
     property color textColor: BtQmlInterface.foregroundColor
     property color textBackgroundColor: BtQmlInterface.backgroundColor
     property color textBackgroundHighlightColor: BtQmlInterface.backgroundHighlightColor
-    required property font font
 
     signal hovered(string link);
     signal setSelection(bool selected, int selectFirstIndex, int selectLastIndex, int posFirst, int posLast)
 
     function minHeight() {
-        var h = columnText.height + (isBlank(displayTitle) ? 0 : columnTitle.height);
+        var h = columnText.height + (isBlank(columnView.displayTitle) ? 0 : columnTitle.height);
         return h;
     }
 
@@ -41,6 +45,29 @@ Item {
 
     function selectAll() {
         columnText.selectAll();
+    }
+
+    function selectWordAt(x, y) {
+        var textRelativeX = x - columnText.x;
+        var textRelativeY = y - columnText.y;
+        if (textRelativeY < 0 || textRelativeY > columnText.height
+                || columnText.length === 0)
+            return null;
+        var pos = columnText.positionAt(textRelativeX, textRelativeY);
+        if (pos < 0)
+            return null;
+        columnText.cursorPosition = pos;
+        columnText.selectWord();
+        if (columnText.selectionStart === columnText.selectionEnd
+                || columnText.selectedText.length === 0) {
+            columnText.deselect();
+            return null;
+        }
+        return {
+            start: columnText.selectionStart,
+            end: columnText.selectionEnd,
+            text: columnText.selectedText,
+        };
     }
 
     function linkAt(x, y) {
@@ -67,7 +94,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        color: (listView.backgroundHighlightIndex === index)? textBackgroundHighlightColor: textBackgroundColor
+        color: (listView.backgroundHighlightIndex === columnView.rowIndex)? textBackgroundHighlightColor: textBackgroundColor
         border.width: (BtQmlInterface.moduleIsWritable(columnView.column))? 1 : 0
         border.color: "gray"
     }
@@ -79,9 +106,9 @@ Item {
         anchors.left: parent.left
         color: columnView.textColor
         font: columnView.font
-        text: displayTitle
+        text: columnView.displayTitle
         textFormat: Text.RichText
-        visible: displayTitle != ""
+        visible: columnView.displayTitle != ""
         width: columnView.width
         wrapMode: Text.WordWrap
     }
@@ -97,9 +124,9 @@ Item {
         text: {
             if (!columnView.visible)
                 return "";
-            var isHtml = displayView.textIsHtml(displayText);
+            var isHtml = displayView.textIsHtml(columnView.displayText);
             textFormat = isHtml;
-            return displayText;
+            return columnView.displayText;
         }
         visible: columnView.visible
         width: columnView.width

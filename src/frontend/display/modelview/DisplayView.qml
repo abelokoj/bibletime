@@ -25,11 +25,19 @@ Rectangle {
     property int mousePressedTextPosition: -1
     property bool draggingInProgress: false
     property bool selectionInProgress: false
+    property bool doubleClickSelected: false
     property string pressedLink: ""
 
     // Text selection properties
     property var selectionStart: null
     property var selectionEnd: null
+
+    TextEdit {
+        id: selectionTextExtractor
+        visible: false
+        readOnly: true
+        enabled: false
+    }
 
     function textIsHtml(dtext) {
         if (dtext.includes("<!DOCTYPE") || dtext.includes("<span"))
@@ -53,26 +61,79 @@ Rectangle {
     }
 
     function leftMousePress(x, y) {
+        doubleClickSelected = false;
         mousePressedX = x;
         mousePressedY = y;
         mousePressedColumnIndex =
-                Math.floor(x / (listView.width / listView.columns));
+                (listView.columns > 0 && listView.width > 0)
+                ? Math.floor(x / (listView.width / listView.columns))
+                : -1;
         const cx = x + listView.contentX;
         const cy = y + listView.contentY;
         mousePressedItemIndex = listView.indexAt(cx, cy);
         if (mousePressedItemIndex < 0) {
             mousePressedTextPosition = -1;
+            pressedLink = "";
         } else {
             const pressedItem = listView.itemAtIndex(mousePressedItemIndex);
-            const rx = cx - pressedItem.x;
-            const ry = cy - pressedItem.y;
-            mousePressedTextPosition =
-                    pressedItem.positionAt(rx, ry, mousePressedColumnIndex);
-            pressedLink = pressedItem.linkAt(rx, ry);
+            if (pressedItem === null) {
+                mousePressedTextPosition = -1;
+                pressedLink = "";
+            } else {
+                const rx = cx - pressedItem.x;
+                const ry = cy - pressedItem.y;
+                mousePressedTextPosition =
+                        pressedItem.positionAt(rx, ry, mousePressedColumnIndex);
+                pressedLink = pressedItem.linkAt(rx, ry);
+            }
         }
     }
 
+    function leftMouseDoubleClick(x, y) {
+        if (listView.columns <= 0 || listView.width <= 0)
+            return;
+        const column = Math.floor(x / (listView.width / listView.columns));
+        if (column < 0 || column >= listView.columns)
+            return;
+        const cx = x + listView.contentX;
+        const cy = y + listView.contentY;
+        const itemIndex = listView.indexAt(cx, cy);
+        if (itemIndex < 0)
+            return;
+        const item = listView.itemAtIndex(itemIndex);
+        if (item === null)
+            return;
+        const rx = cx - item.x;
+        const ry = cy - item.y;
+        if (isBibleReference(item.linkAt(rx, ry)))
+            return;
+
+        deselectCurrentSelection();
+        selectionStart = null;
+        selectionEnd = null;
+        BtQmlInterface.clearSelection();
+
+        const sel = item.selectWordAt(rx, ry, column);
+        if (!sel || sel.text.length === 0)
+            return;
+
+        selectionStart = {
+            columnIndex: column,
+            itemIndex: itemIndex,
+            textPosition: sel.start,
+        };
+        selectionEnd = {
+            columnIndex: column,
+            itemIndex: itemIndex,
+            textPosition: sel.end,
+        };
+        doubleClickSelected = true;
+        BtQmlInterface.setSelection(column, itemIndex, itemIndex, sel.text);
+    }
+
     function leftMouseMove(x, y) {
+        if (doubleClickSelected)
+            return;
         // Do nothing unless mouse moved some distance from pressed location
         if (!mousePressedAndMoving) {
             const dragDistance = BtQmlInterface.startDragDistance;
@@ -120,6 +181,8 @@ Rectangle {
             return; // Don't change current selection
 
         const currentItem = listView.itemAtIndex(endItemIndex);
+        if (currentItem === null)
+            return;
         const rx = cx - currentItem.x;
         const ry = cy - currentItem.y;
         const endColumnIndex = selectionStart.columnIndex; /// \todo multi-col
@@ -160,25 +223,27 @@ Rectangle {
 
     // Since the itemAtIndex() function of the ListView will return null for
     // items which are not in view or cached, we can't use it to calculate the
-    // whole of the selected text. Hence we just recreate the respective
-    // TextView QML widgets here to retrieve the selected texts.
+    // whole of the selected text. Hence we reuse a hidden TextEdit widget
+    // here to retrieve the selected texts without allocating per row.
     function selectedFromTextEdit(row, column, selectCallback) {
         const rawText = BtQmlInterface.rawText(row, column);
-        const item = Qt.createQmlObject(
-                'import QtQuick 2.10; TextEdit { visible: false }',
-                displayView); // parent
         try {
-            item.textFormat = textIsHtml(rawText);
-            item.text = rawText;
-            selectCallback(item);
-            return item.selectedText;
+            selectionTextExtractor.textFormat = textIsHtml(rawText);
+            selectionTextExtractor.text = rawText;
+            selectCallback(selectionTextExtractor);
+            return selectionTextExtractor.selectedText;
         } finally {
-            item.destroy();
+            selectionTextExtractor.deselect();
+            selectionTextExtractor.text = "";
         }
     }
 
     function leftMouseRelease(x, y) {
         mousePressedAndMoving = false;
+        if (doubleClickSelected) {
+            doubleClickSelected = false;
+            return;
+        }
         if (draggingInProgress) {
             draggingInProgress = false;
             return;
@@ -369,15 +434,14 @@ Rectangle {
 
         delegate: DisplayDelegate {
             // Due to the delegates being destroyed and re-created when the
-            // ListView is scrolled or flicked, we need to re-apply the
-            // any selection to the newly recreated delegates.
-            Component.onCompleted: {
-                if (selectionStart === null || selectionEnd === null)
+            // ListView is scrolled or flicked, we need to re-apply any
+            // selection to the newly recreated delegates.
+            function restoreSelection(columnItem) {
+                if (!columnItem || selectionStart === null || selectionEnd === null)
                     return;
                 /// \todo support multi-column selections:
                 if (selectionStart.columnIndex >= listView.columns)
                     return;
-                const columnItem = getColumnItem(selectionStart.columnIndex);
                 let [start, end] = [selectionStart, selectionEnd];
                 if (end.itemIndex < start.itemIndex) {
                     [start, end] = [end, start];
@@ -401,6 +465,17 @@ Rectangle {
                 } else {
                     columnItem.selectAll();
                 }
+            }
+
+            Component.onCompleted: {
+                if (selectionStart === null)
+                    return;
+                restoreSelection(getColumnItem(selectionStart.columnIndex));
+            }
+
+            onColumnItemAdded: function(column, item) {
+                if (selectionStart !== null && column === selectionStart.columnIndex)
+                    restoreSelection(item);
             }
         }
     }

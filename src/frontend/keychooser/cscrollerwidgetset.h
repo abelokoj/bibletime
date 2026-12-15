@@ -57,7 +57,12 @@ Q_SIGNALS:
 
 protected: // methods:
 
+    void changeEvent(QEvent * e) override;
     void wheelEvent(QWheelEvent * e) override;
+
+private: // methods:
+
+    void updateControlSizes();
 
 private: // fields:
 

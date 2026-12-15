@@ -93,6 +93,7 @@ void CSwordVerseKey::setModule(const CSwordModuleInfo *newModule) {
         /// Remap key position to new versification
         sword::VerseKey oldKey(m_key);
 
+        m_key.clearBounds();
         m_key.setVersificationSystem(newVersification);
 
         m_key.positionFrom(oldKey);
@@ -105,17 +106,25 @@ void CSwordVerseKey::setModule(const CSwordModuleInfo *newModule) {
 
     if(inVersification) {
         /// Limit to Bible bounds
-        if (m_key._compare(bible->lowerBound().m_key) < 0) {
+        auto const & lower = bible->lowerBound().m_key;
+        bool const isLowerIntro =
+                m_key.getVerse() == 0
+                && m_key.getTestament() == lower.getTestament()
+                && m_key.getBook() == lower.getBook()
+                && ((m_key.getChapter() == 0 && lower.getChapter() <= 1)
+                    || m_key.getChapter() == lower.getChapter());
+        if (!isLowerIntro && m_key._compare(lower) < 0) {
             m_key.clearBounds();
             m_key.setIndex(bible->lowerBound().index());
             m_key.popError();
             emitAfterChanged();
-        }
-        if (m_key._compare(bible->upperBound().m_key) > 0) {
+            inVersification = false;
+        } else if (m_key._compare(bible->upperBound().m_key) > 0) {
             m_key.clearBounds();
             m_key.setIndex(bible->upperBound().index());
             m_key.popError();
             emitAfterChanged();
+            inVersification = false;
         }
     }
 

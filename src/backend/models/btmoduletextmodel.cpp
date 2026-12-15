@@ -425,29 +425,37 @@ QString BtModuleTextModel::verseData(const QModelIndex & index, int role) const 
         if (verse == 0)
             return QString();
 
+        auto const * const baseModule = m_moduleInfoList.at(0);
         QString chapterTitle;
-        if (verse == 1)
-            chapterTitle =
-                    QStringLiteral("%1 %2").arg(key.bookName(),
-                                                QString::number(key.chapter()));
 
         BtConstModuleList modules;
-        if ( role == ModuleEntry::TextRole) {
+        if (role == ModuleEntry::TextRole) {
             modules = m_moduleInfoList;
+            if (verse == 1)
+                chapterTitle =
+                        QStringLiteral("%1 %2").arg(
+                            key.bookName(),
+                            QString::number(key.chapter()));
         } else {
             int column = getColumnFromRole(role);
             CSwordModuleInfo const * module;
             if ((column + 1) > m_moduleInfoList.count())
-                module = m_moduleInfoList.at(0);
+                module = baseModule;
             else
                 module = m_moduleInfoList.at(column);
             modules.append(module);
-            CSwordVerseKey mKey(module);
-            mKey.setKey(key.key());
+            CSwordVerseKey mKey(key);
+            mKey.setModule(module);
+
+            if (mKey.isValid() && mKey.verse() == 1)
+                chapterTitle =
+                        QStringLiteral("%1 %2").arg(
+                            mKey.bookName(),
+                            QString::number(mKey.chapter()));
 
             // Title only for verse 1 of Personal commentary
             if (role >= ModuleEntry::Title0Role && role <= ModuleEntry::Title9Role) {
-                if (module->isWritable() && verse == 1)
+                if (module->isWritable() && mKey.isValid() && mKey.verse() == 1)
                     return QStringLiteral("<center><h3>%1</h3></center>")
                             .arg(chapterTitle);
                 return {};
@@ -455,12 +463,20 @@ QString BtModuleTextModel::verseData(const QModelIndex & index, int role) const 
 
             // Personal commentary
             if (role >= ModuleEntry::Edit0Role && role <= ModuleEntry::Edit9Role)
-                return mKey.rawText();
+                return mKey.isValid() ? mKey.rawText() : QString();
             if (module->isWritable()) {
+                if (!mKey.isValid())
+                    return QStringLiteral("<span class=\"inactive\">&#8212;</span>");
                 auto const & rawText = mKey.rawText();
+                auto const verseLabel =
+                        (mKey.chapter() != key.chapter())
+                        ? QStringLiteral("%1:%2")
+                              .arg(mKey.chapter())
+                              .arg(mKey.verse())
+                        : QString::number(mKey.verse());
                 auto text =
                         QStringLiteral("%1 %2")
-                        .arg(QString::number(verse),
+                        .arg(verseLabel,
                              rawText.isEmpty()
                              ? QStringLiteral("<span style=\"color:gray\">"
                                               "<small>%1</small></span>")
@@ -480,7 +496,8 @@ QString BtModuleTextModel::verseData(const QModelIndex & index, int role) const 
                     key.key(),
                     m_displayRendering.displayOptions().verseNumbers
                     ? Rendering::CTextRendering::KeyTreeItem::Settings::SimpleKey
-                    : Rendering::CTextRendering::KeyTreeItem::Settings::NoKey);
+                    : Rendering::CTextRendering::KeyTreeItem::Settings::NoKey,
+                    baseModule);
 
         text.replace(QStringLiteral("#CHAPTERTITLE#"), chapterTitle);
         text.replace(QStringLiteral("#TEXT_ALIGN#"), QStringLiteral("left"));
@@ -600,6 +617,11 @@ int BtModuleTextModel::indexToVerse(int index) const
 CSwordKey* BtModuleTextModel::indexToKey(int index, int moduleNum) const
 {
     const CSwordModuleInfo* module = m_moduleInfoList.at(moduleNum);
+    if (index >= 0 && (isBible() || isCommentary())) {
+        auto * const key = indexToVerseKey(index).copy();
+        key->setModule(module);
+        return key;
+    }
     auto * const key = module->createKey();
     QString keyName = indexToKeyName(index);
     key->setKey(keyName);
@@ -672,7 +694,10 @@ bool BtModuleTextModel::setData(
     if (role < ModuleEntry::Edit0Role || role > ModuleEntry::Edit9Role)
         return false;
     auto const & module = *m_moduleInfoList.at(getColumnFromRole(role));
-    CSwordVerseKey mKey(indexToVerseKey(index.row(), module));
+    CSwordVerseKey mKey(indexToVerseKey(index.row()));
+    mKey.setModule(&module);
+    if (!mKey.isValid())
+        return false;
     const_cast<CSwordModuleInfo &>(module).write(&mKey, value.toString());
     Q_EMIT dataChanged(index, index);
     return true;

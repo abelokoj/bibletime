@@ -152,6 +152,7 @@ class CSwordVerseKey final : public CSwordKey {
 
         void setLocale(char const * const locale) { m_key.setLocale(locale); }
         bool isBoundSet() const { return m_key.isBoundSet(); }
+        void clearBounds() { m_key.clearBounds(); }
         void setIntros(bool v) { m_key.setIntros(v); }
         char testament() const { return m_key.getTestament(); }
         void setTestament(char v) { m_key.setTestament(v); }

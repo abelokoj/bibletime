@@ -43,9 +43,11 @@ CTextRendering::KeyTreeItem::KeyTreeItem(const QString &content,
 
 CTextRendering::KeyTreeItem::KeyTreeItem(const QString &key,
                                          const BtConstModuleList &mods,
-                                         const Settings &settings)
+                                         const Settings &settings,
+                                         const CSwordModuleInfo *baseModule)
     : m_settings(settings)
     , m_moduleList(mods)
+    , m_baseModule(baseModule)
     , m_key(key)
 {}
 
@@ -171,10 +173,8 @@ QString CTextRendering::renderKeyTree(KeyTree const & tree) const {
 
     if (modules.count() == 1) { //this optimizes the rendering, only one key created for all items
         std::unique_ptr<CSwordKey> key(modules.first()->createKey());
-        for (auto const & item : tree) {
-            key->setKey(item.key());
+        for (auto const & item : tree)
             t.append(renderEntry(item, key.get()));
-        }
     }
     else {
         for (auto const & item : tree)
@@ -286,7 +286,7 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
     for (auto const & modulePtr : modules) {
         BT_ASSERT(modulePtr);
         if (myVK) {
-            key->setModule(*modules.begin());
+            key->setModule(i.baseModule());
             key->setKey(i.key());
 
             // this would change key position due to v11n translation
@@ -305,7 +305,7 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
                     modulePtr->language()->abbrev());
 
         QString key_renderedText;
-        if (key->isValid() && i.key() == key->key()) {
+        if (key->isValid()) {
             key_renderedText = key->renderedText();
 
             // if key was expanded
@@ -316,11 +316,12 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
                     CSwordVerseKey pk(*vk);
                     auto const lowerBoundIndex = vk->lowerBound().index();
                     auto const upperBoundIndex = vk->upperBound().index();
-                    for (auto i = lowerBoundIndex; i < upperBoundIndex; ++i) {
+                    for (auto idx = lowerBoundIndex; idx < upperBoundIndex; ++idx) {
                         key_renderedText += ' ';
-                        pk.setIndex(i + 1);
+                        pk.setIndex(idx + 1);
                         key_renderedText += pk.renderedText();
                     }
+                    swModule.getKey()->copyFrom(vk->asSwordKey());
                 }
             }
         } else {
@@ -329,7 +330,7 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
         }
 
         QString entry;
-        if (m_filterOptions.headings && key->isValid() && i.key() == key->key()) {
+        if (m_filterOptions.headings && key->isValid()) {
 
             // only process EntryAttributes, do not render, this might destroy the EntryAttributes again
             swModule.renderText(nullptr, -1, 0);
@@ -416,7 +417,7 @@ QString CTextRendering::renderEntry(KeyTreeItem const & i, CSwordKey * k) const
         entry.append(langAttr).append(textDirectionAttribute);
 
         //keys should normally be left-to-right, but this doesn't apply in all cases
-        if(key->isValid() && i.key() == key->key())
+        if (key->isValid())
             entry.append(
                     QStringLiteral(
                             "<span class=\"entryname\" dir=\"ltr\">%1</span>")

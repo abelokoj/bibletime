@@ -60,13 +60,15 @@ CDisplayRendering::CDisplayRendering(DisplayOptions const & displayOptions,
 QString CDisplayRendering::renderDisplayEntry(
         BtConstModuleList const & modules,
         QString const & keyName,
-        CTextRendering::KeyTreeItem::Settings::KeyRenderingFace keyRendering)
+        CTextRendering::KeyTreeItem::Settings::KeyRenderingFace keyRendering,
+        CSwordModuleInfo const * const baseModule)
         const
 {
     BT_ASSERT(!keyName.isEmpty());
 
     //no highlighted key and no extra key link in the text
     const CSwordModuleInfo *module = modules.first();
+    auto const * const sourceModule = baseModule ? baseModule : module;
 
     Rendering::CTextRendering::KeyTree tree;
 
@@ -87,16 +89,19 @@ QString CDisplayRendering::renderDisplayEntry(
         // HACK: enable headings for VerseKeys
         moduleKey->setIntros(true);
 
-        CSwordVerseKey k1(module);
+        CSwordVerseKey k1(sourceModule);
         k1.setIntros(true);
         k1.setKey(keyName);
+        if (sourceModule != module)
+            k1.setModule(module);
 
         // don't print the key
         CTextRendering::KeyTreeItem::Settings preverse_settings{
             false,
             CTextRendering::KeyTreeItem::Settings::NoKey};
 
-        if (k1.verse() == 1) { // X:1, prepend X:0
+        if (k1.isValid() && k1.verse() == 1) { // X:1, prepend X:0
+            k1.clearBounds();
             if (k1.chapter() == 1) { // 1:1, also prepend 0:0 before that
                 k1.setChapter(0);
                 k1.setVerse(0);
@@ -110,7 +115,10 @@ QString CDisplayRendering::renderDisplayEntry(
         }
     }
     using Settings = CTextRendering::KeyTreeItem::Settings;
-    tree.emplace_back(keyName, modules, Settings{false, keyRendering});
+    tree.emplace_back(keyName,
+                      modules,
+                      Settings{false, keyRendering},
+                      sourceModule);
     return renderKeyTree(tree);
 }
 
@@ -120,10 +128,14 @@ QString CDisplayRendering::entryLink(KeyTreeItem const & item,
     QString linkText;
 
     const bool isBible = module.type() == CSwordModuleInfo::Bible;
-    CSwordVerseKey vk(&module); // only valid for bible modules, i.e. isBible == true
+    auto const * const mappedVK =
+            dynamic_cast<CSwordVerseKey const *>(item.mappedKey());
+    CSwordVerseKey vk = (isBible && mappedVK)
+                        ? CSwordVerseKey(*mappedVK)
+                        : CSwordVerseKey(&module);
     vk.setIntros(true);
 
-    if (isBible) {
+    if (isBible && !mappedVK) {
         vk.setKey(item.mappedKey() ? item.mappedKey()->key() : item.key());
     }
 
@@ -167,8 +179,9 @@ QString CDisplayRendering::entryLink(KeyTreeItem const & item,
 
     case KeyTreeItem::Settings::SimpleKey:
         if (isBible) {
-            if(item.mappedKey() != nullptr) {
-                CSwordVerseKey baseKey(*item.modules().begin());
+            if (item.mappedKey() != nullptr) {
+                CSwordVerseKey baseKey(item.baseModule());
+                baseKey.setIntros(true);
                 baseKey.setKey(item.key());
 
                 if (vk.bookName() != baseKey.bookName()) {
@@ -182,15 +195,15 @@ QString CDisplayRendering::entryLink(KeyTreeItem const & item,
                     linkText = QString::number(vk.verse());
                 }
 
-                if(vk.isBoundSet()) {
+                if (vk.isBoundSet()) {
                     linkText += '-';
                     auto const upper = vk.upperBound();
                     auto const lower = vk.lowerBound();
                     if (upper.book() != lower.book()) {
                         linkText += upper.shortText();
-                    } else if(upper.chapter() != lower.chapter()) {
+                    } else if (upper.chapter() != lower.chapter()) {
                         linkText += QStringLiteral("%1:%2").arg(upper.chapter())
-                                                           .arg(lower.verse());
+                                                           .arg(upper.verse());
                     } else {
                         linkText += QString::number(upper.verse());
                     }
